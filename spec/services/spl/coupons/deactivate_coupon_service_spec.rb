@@ -31,11 +31,11 @@ RSpec.describe Spl::Coupons::DeactivateCouponService do
   let(:response) { instance_double('Net::HTTPResponse', body: success_body_raw) }
 
   before do
-    allow(store).to receive(:private_metadata).and_return(
+    allow(store).to receive(:metadata).and_return(
       'spl_url' => spl_url,
       'spl_prg_code' => prg_code
     )
-    allow(user).to receive(:private_metadata).and_return(
+    allow(user).to receive(:metadata).and_return(
       'spl_access_token' => access_token
     )
 

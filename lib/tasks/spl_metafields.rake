@@ -13,6 +13,7 @@ namespace :spl do
 
     SplMetafieldsBackfill.users
     SplMetafieldsBackfill.orders
+    SplMetafieldsBackfill.carts
 
     puts 'SPL metafields backfill complete.'
   end
@@ -59,6 +60,17 @@ module SplMetafieldsBackfill
       process(Spree::Order, ORDER_CONDITION, ORDER_KEYS) do |order, metadata|
         Spl::Metafields.set_card_number(order, metadata[CARD_NUMBER]) if metadata.key?(CARD_NUMBER)
         Spl::Metafields.set_card_active(order, metadata[CARD_ACTIVE]) if metadata.key?(CARD_ACTIVE)
+      end
+    end
+
+    # Carts that were open orders in Spree 5: their values go to custom fields
+    # on the order definitions, which Spree copies to the order at checkout.
+    def carts
+      return unless defined?(::Spree::Cart)
+
+      process(::Spree::Cart, ORDER_CONDITION, ORDER_KEYS) do |cart, metadata|
+        Spl::Metafields.set_card_number(cart, metadata[CARD_NUMBER]) if metadata.key?(CARD_NUMBER)
+        Spl::Metafields.set_card_active(cart, metadata[CARD_ACTIVE]) if metadata.key?(CARD_ACTIVE)
       end
     end
 

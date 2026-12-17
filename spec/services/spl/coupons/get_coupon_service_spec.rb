@@ -3,11 +3,11 @@
 require 'rails_helper'
 
 RSpec.describe Spl::Coupons::GetCouponsService do
-  let(:user)  { create(:user, private_metadata: { 'spl_access_token' => 'LPUXLUZYZ9JN8XLXSSCTZA4Y5LEFEX' }) }
+  let(:user)  { create(:user, metadata: { 'spl_access_token' => 'LPUXLUZYZ9JN8XLXSSCTZA4Y5LEFEX' }) }
   let(:store) { Spree::Store.default }
   let(:service) { described_class.new(user, store) }
   let(:request_url) do
-    URI.parse(Spl::UrlCreatorService.new(store.private_metadata['spl_url']).coupon_find)
+    URI.parse(Spl::UrlCreatorService.new(store.metadata['spl_url']).coupon_find)
   end
   let(:prepared_body) do
     {
@@ -22,7 +22,7 @@ RSpec.describe Spl::Coupons::GetCouponsService do
   let(:response_double) { instance_double(Net::HTTPResponse) }
 
   before do
-    store.update(private_metadata: { 'spl_url' => 'https://example.com', 'spl_prg_code' => 'prg-2' })
+    store.update(metadata: { 'spl_url' => 'https://example.com', 'spl_prg_code' => 'prg-2' })
     allow(Spl::SendRequestService).to receive(:new)
       .with(request_url, prepared_body)
       .and_return(request_service)
@@ -121,7 +121,7 @@ RSpec.describe Spl::Coupons::GetCouponsService do
     end
 
     context 'when user is not logged-in ' do
-      let(:user)  { create(:user, private_metadata: nil) }
+      let(:user)  { create(:user, metadata: nil) }
 
       it 'does nothing' do
         expect(service.call).to eq(nil)

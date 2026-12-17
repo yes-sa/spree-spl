@@ -7,7 +7,7 @@ require 'digest'
 RSpec.describe Spl::LoginAccountService, type: :service do
   let(:country) { create(:country) }
   let(:user)  { create(:user, phone: phone) }
-  let(:store) { create(:store, default_country: country, private_metadata: { 'spl_url' => 'https://spl.test' }) }
+  let(:store) { create(:store, default_country: country, metadata: { 'spl_url' => 'https://spl.test' }) }
 
   let(:env) do
     {
@@ -80,8 +80,8 @@ RSpec.describe Spl::LoginAccountService, type: :service do
         service.call
 
         user.reload
-        expect(user.private_metadata['spl_access_token']).to eq('ACCESS_TOKEN')
-        expect(user.private_metadata['spl_refresh_token']).to eq('REFRESH_TOKEN')
+        expect(user.metadata['spl_access_token']).to eq('ACCESS_TOKEN')
+        expect(user.metadata['spl_refresh_token']).to eq('REFRESH_TOKEN')
       end
 
       it 'sends request to login URL with expected body (hashed OTP when length is 6)' do
@@ -121,7 +121,7 @@ RSpec.describe Spl::LoginAccountService, type: :service do
           service.call
         rescue StandardError
           nil
-        end.not_to(change { user.reload.private_metadata })
+        end.not_to(change { user.reload.metadata })
       end
     end
 

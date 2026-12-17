@@ -8,41 +8,41 @@ RSpec.describe Spl::Metafields do
 
   def definition_for(resource_type, full_key)
     namespace, key = full_key.split('.')
-    Spree::MetafieldDefinition.find_by(resource_type: resource_type, namespace: namespace, key: key)
+    Spree::CustomFieldDefinition.find_by(resource_type: resource_type, namespace: namespace, key: key, store_id: Spree::Store.default.id)
   end
 
   describe '.ensure_definitions!' do
     before { described_class.ensure_definitions! }
 
     it 'defines the card number as short text on orders and users' do
-      expect(definition_for('Spree::Order', described_class::CARD_NUMBER).metafield_type)
-        .to eq('Spree::Metafields::ShortText')
-      expect(definition_for(Spree.user_class.to_s, described_class::CARD_NUMBER).metafield_type)
-        .to eq('Spree::Metafields::ShortText')
+      expect(definition_for('Spree::Order', described_class::CARD_NUMBER).field_type)
+        .to eq('short_text')
+      expect(definition_for(Spree.customer_class.to_s, described_class::CARD_NUMBER).field_type)
+        .to eq('short_text')
     end
 
     it 'defines the card state as a boolean' do
-      expect(definition_for('Spree::Order', described_class::CARD_ACTIVE).metafield_type)
-        .to eq('Spree::Metafields::Boolean')
+      expect(definition_for('Spree::Order', described_class::CARD_ACTIVE).field_type)
+        .to eq('boolean')
     end
 
     it 'defines the terms consent as a boolean on users only' do
-      expect(definition_for(Spree.user_class.to_s, described_class::ACCEPT_TERMS).metafield_type)
-        .to eq('Spree::Metafields::Boolean')
+      expect(definition_for(Spree.customer_class.to_s, described_class::ACCEPT_TERMS).field_type)
+        .to eq('boolean')
       expect(definition_for('Spree::Order', described_class::ACCEPT_TERMS)).to be_nil
     end
 
     it 'is idempotent' do
-      expect { described_class.ensure_definitions! }.not_to change(Spree::MetafieldDefinition, :count)
+      expect { described_class.ensure_definitions! }.not_to change(Spree::CustomFieldDefinition, :count)
     end
   end
 
   describe 'card number' do
-    it 'round-trips through a metafield' do
+    it 'round-trips through a custom field' do
       described_class.set_card_number(order, '1234567890123')
 
       expect(described_class.card_number(order)).to eq('1234567890123')
-      expect(order.metafields.reload.first.value).to eq('1234567890123')
+      expect(order.custom_fields.reload.first.value).to eq('1234567890123')
     end
 
     it 'is nil until it is set' do
@@ -50,16 +50,16 @@ RSpec.describe Spl::Metafields do
       expect(described_class.card_number?(order)).to be(false)
     end
 
-    it 'clears the metafield when given a blank value' do
+    it 'clears the custom field when given a blank value' do
       described_class.set_card_number(order, '1234567890123')
       described_class.set_card_number(order, '')
 
       expect(described_class.card_number(order)).to be_nil
-      expect(order.metafields.reload).to be_empty
+      expect(order.custom_fields.reload).to be_empty
     end
 
-    it 'never reads public_metadata' do
-      order.update!(public_metadata: { 'spl_no_card' => '1234567890123' })
+    it 'never reads metadata' do
+      order.update!(metadata: { 'spl_no_card' => '1234567890123' })
 
       expect(described_class.card_number(order)).to be_nil
     end
@@ -69,11 +69,11 @@ RSpec.describe Spl::Metafields do
     it 'stores booleans as canonical strings' do
       described_class.set_card_active(order, 'true')
 
-      expect(order.metafields.reload.first.value).to eq('true')
+      expect(order.custom_fields.reload.first.value).to eq('true')
       expect(described_class.card_active(order)).to be(true)
     end
 
-    it 'lets the metafield type coerce whatever the params carried' do
+    it 'lets the custom field type coerce whatever the params carried' do
       described_class.set_card_active(order, '1')
       expect(described_class.card_active(order)).to be(true)
 
@@ -89,7 +89,7 @@ RSpec.describe Spl::Metafields do
 
     it 'does not rewrite an unchanged value' do
       described_class.set_card_active(order, true)
-      metafield = order.metafields.reload.first
+      metafield = order.custom_fields.reload.first
 
       expect { described_class.set_card_active(order, true) }
         .not_to(change { metafield.reload.updated_at })
@@ -110,7 +110,7 @@ RSpec.describe Spl::Metafields do
   end
 
   describe 'terms consent' do
-    it 'round-trips through a metafield' do
+    it 'round-trips through a custom field' do
       described_class.set_accept_terms(user, true)
 
       expect(described_class.accept_terms?(user)).to be(true)
@@ -136,10 +136,32 @@ RSpec.describe Spl::Metafields do
     end
   end
 
+  describe 'on a cart' do
+    let(:cart) { create(:cart) }
+
+    it 'writes against the order definitions' do
+      described_class.set_card_number(cart, '1234567890123')
+      described_class.set_card_active(cart, true)
+
+      expect(described_class.card_number(cart)).to eq('1234567890123')
+      expect(described_class.card_active?(cart)).to be(true)
+      expect(cart.custom_fields.map { |field| field.custom_field_definition.resource_type }.uniq).to eq(['Spree::Order'])
+    end
+  end
+
+  describe 'definitions per store' do
+    let(:other_store) { create(:store) }
+
+    it 'creates the definitions for the given store' do
+      expect { described_class.ensure_definitions!(other_store) }
+        .to change { Spree::CustomFieldDefinition.where(store_id: other_store.id).count }.by(5)
+    end
+  end
+
   describe '.user_with_card_number' do
     let!(:other_user) { create(:user) }
 
-    it 'finds the owner by metafield' do
+    it 'finds the owner by custom field' do
       described_class.set_card_number(user, '1234567890123')
 
       expect(described_class.user_with_card_number('1234567890123')).to eq(user)
@@ -148,7 +170,7 @@ RSpec.describe Spl::Metafields do
     it 'queries the database instead of loading every user' do
       described_class.set_card_number(user, '1234567890123')
 
-      expect(Spree.user_class).not_to receive(:find)
+      expect(Spree.customer_class).not_to receive(:find)
       expect(described_class.user_with_card_number('1234567890123')).to eq(user)
     end
 

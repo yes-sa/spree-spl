@@ -9,7 +9,7 @@ RSpec.describe Spl::RegisterAccountService do
     create(
       :store,
       default_country: create(:country),
-      private_metadata: {
+      metadata: {
         'spl_url' => 'https://spl.test',
         'spl_prg_code' => 'PRG',
         'spl_partner_code' => 'PARTNER',
@@ -25,7 +25,7 @@ RSpec.describe Spl::RegisterAccountService do
       first_name: 'John',
       last_name: 'Doe',
       email: 'john@example.com',
-      private_metadata: {}
+      metadata: {}
     )
   end
 
@@ -54,10 +54,10 @@ RSpec.describe Spl::RegisterAccountService do
         expect(Spl::Metafields.card_active(user)).to be(true)
       end
 
-      it 'does not save anonymous tokens to private_metadata' do
+      it 'does not save anonymous tokens to metadata' do
         service.call
 
-        expect(user.private_metadata).not_to include('spl_access_token', 'spl_refresh_token')
+        expect(user.metadata).not_to include('spl_access_token', 'spl_refresh_token')
       end
 
       it 'sends correct payload to SendRequestService' do

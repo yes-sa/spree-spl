@@ -6,7 +6,7 @@ RSpec.describe Spl::RequestOtpService do
   subject(:service) { described_class.new(date, store, params) }
 
   let(:store) do
-    create(:store, default_country: create(:country), private_metadata: {
+    create(:store, default_country: create(:country), metadata: {
              'spl_url' => 'https://spl.test',
              'spl_prg_code' => 'PRG'
            })

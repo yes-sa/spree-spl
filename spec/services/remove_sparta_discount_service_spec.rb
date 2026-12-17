@@ -3,192 +3,98 @@
 require 'rails_helper'
 
 RSpec.describe RemoveSpartaDiscountService, type: :service do
-  let(:country) { create(:country) }
-  let(:store)    { create(:store, default_country: country) }
-  let(:order)    { create(:order, store: store) }
+  let(:cart) { create(:cart) }
 
-  let(:variant1) { create(:variant, price: 10) }
-  let(:variant2) { create(:variant, price: 20) }
+  let!(:line_item1) { create(:line_item, cart: cart, order: nil, quantity: 1, price: 10) }
+  let!(:line_item2) { create(:line_item, cart: cart, order: nil, quantity: 2, price: 20) }
 
-  let!(:line_item1) { create(:line_item, order: order, variant: variant1, quantity: 1, price: 10) }
-  let!(:line_item2) { create(:line_item, order: order, variant: variant2, quantity: 2, price: 20) }
-
-  before do
-    allow(Spree::Dependencies).to receive(:cart_recalculate_service).and_return('FakeCartRecalculateService')
-    stub_const('FakeCartRecalculateService', Class.new do
-      def self.call(order:, line_item: nil); end
-    end)
+  def other_discount(line_item, amount:, label:)
+    create(:discount, line_item: line_item, cart: cart, order: nil, kind: 'manual', amount: amount, label: label)
   end
 
   describe '.destroy_all_sparta_adjustments' do
-    let!(:spl_adj_li1) do
-      line_item1.adjustments.create!(
-        preferred_external_source_type: 'SPL',
-        amount: -5,
-        label: 'SPARTA_DISCOUNT_LI1',
-        eligible: true,
-        state: 'open',
-        order: order
-      )
+    let!(:spl_li1) { create_spl_discount(line_item1, amount: -5, label: 'SPARTA_DISCOUNT_LI1') }
+    let!(:other_li1) { other_discount(line_item1, amount: -3, label: 'PROMO_LI1') }
+    let!(:other_li2) { other_discount(line_item2, amount: -4, label: 'PROMO_LI2') }
+
+    before { cart.recalculate_totals! }
+
+    it 'removes the SPL rows from all line items, keeps the others and recalculates' do
+      expect(cart.reload.discount_total).to eq(-5)
+
+      described_class.destroy_all_sparta_adjustments(cart)
+
+      expect(Spree::Discount.exists?(spl_li1.id)).to be(false)
+      expect(line_item1.discounts.reload).to contain_exactly(other_li1)
+      expect(line_item2.discounts.reload).to contain_exactly(other_li2)
+      expect(cart.reload.discount_total).to eq(0)
+      expect(line_item1.reload.discount_total).to eq(0)
     end
 
-    let!(:non_spl_adj_li1) do
-      line_item1.adjustments.create!(
-        preferred_external_source_type: 'Promotion',
-        amount: -3,
-        label: 'PROMO_LI1',
-        eligible: true,
-        state: 'open',
-        order: order
-      )
-    end
+    it 'does nothing when there are no SPL rows' do
+      spl_li1.destroy!
 
-    let!(:non_spl_adj_li2) do
-      line_item2.adjustments.create!(
-        preferred_external_source_type: 'Promotion',
-        amount: -4,
-        label: 'PROMO_LI2',
-        eligible: true,
-        state: 'open',
-        order: order
-      )
-    end
-
-    it 'removes all SPL adjustments from all line items, leaves non-SPL and recalculates cart for affected items' do
-      expect(line_item1.adjustments.count).to eq(2)
-      expect(line_item2.adjustments.count).to eq(1)
-      expect(FakeCartRecalculateService).to receive(:call).with(order: order, line_item: line_item1).at_least(:once)
-
-      described_class.destroy_all_sparta_adjustments(order)
-      line_item1.reload
-      line_item2.reload
-
-      expect(line_item1.adjustments.where('preferences LIKE ?', '%:external_source_type: SPL%')).to be_empty
-      expect(line_item1.adjustments.where('preferences LIKE ?', '%:external_source_type: Promotion%').count).to eq(1)
-      expect(line_item2.adjustments.where('preferences LIKE ?', '%:external_source_type: Promotion%').count).to eq(1)
-    end
-
-    it 'does nothing when there are no SPL adjustments' do
-      spl_adj_li1.destroy
-      line_item1.reload
-
-      expect(FakeCartRecalculateService).not_to receive(:call)
-
-      described_class.destroy_all_sparta_adjustments(order)
-
-      expect(line_item1.adjustments.where('preferences LIKE ?', '%:external_source_type: Promotion%').count).to eq(1)
-      expect(line_item2.adjustments.where('preferences LIKE ?', '%:external_source_type: Promotion%').count).to eq(1)
+      expect(cart).not_to receive(:recalculate_totals!)
+      expect { described_class.destroy_all_sparta_adjustments(cart) }.not_to change(Spree::Discount, :count)
     end
   end
 
   describe '.destroy_inactive_adjustments' do
-    let!(:spl_adj1) do
-      line_item1.adjustments.create!(
-        preferred_external_source_type: 'SPL',
-        amount: -5,
-        label: 'SPARTA_DISCOUNT_1',
-        eligible: true,
-        state: 'open',
-        order: order
-      )
+    let!(:spl1) { create_spl_discount(line_item1, amount: -5, label: 'SPARTA_1') }
+    let!(:spl2) { create_spl_discount(line_item1, amount: -1, label: 'SPARTA_2') }
+
+    it 'destroys the given rows and recalculates the owner' do
+      cart.recalculate_totals!
+      expect(cart.reload.discount_total).to eq(-6)
+
+      described_class.destroy_inactive_adjustments(Spl::Discounts.for_line_item(line_item1), line_item1, cart)
+
+      expect(Spl::Discounts.for_owner(cart)).to be_empty
+      expect(cart.reload.discount_total).to eq(0)
     end
 
-    let!(:spl_adj2) do
-      line_item1.adjustments.create!(
-        preferred_external_source_type: 'SPL',
-        amount: -2,
-        label: 'SPARTA_DISCOUNT_2',
-        eligible: false,
-        state: 'closed',
-        order: order
-      )
-    end
-
-    let(:relation) { line_item1.adjustments.where('preferences LIKE ?', '%:external_source_type: SPL%') }
-
-    it 'marks eligible SPL adjustments as ineligible & closed, recalculates cart, then destroys all given adjustments' do
-      expect(line_item1.adjustments.where('preferences LIKE ?', '%:external_source_type: SPL%').count).to eq(2)
-      expect(FakeCartRecalculateService).to receive(:call).with(order: order, line_item: line_item1).twice
-
-      described_class.destroy_inactive_adjustments(relation, line_item1, order)
-      line_item1.reload
-
-      expect(line_item1.adjustments.where('preferences LIKE ?', '%:external_source_type: SPL%')).to be_empty
-    end
-
-    it 'is safe when relation is empty' do
-      empty_relation = line_item2.adjustments.where('preferences LIKE ?', '%:external_source_type: SPL%')
-
+    it 'is safe when the relation is empty' do
       expect do
-        described_class.destroy_inactive_adjustments(empty_relation, line_item2, order)
+        described_class.destroy_inactive_adjustments(Spl::Discounts.for_line_item(line_item2), line_item2, cart)
       end.not_to raise_error
     end
   end
 
   describe '.destroy_not_spl_adjustments' do
-    let!(:spl_adj_li1) do
-      line_item1.adjustments.create!(
-        preferred_external_source_type: 'SPL',
-        amount: -5,
-        label: 'SPARTA_DISCOUNT_LI1',
-        eligible: true,
-        state: 'open',
-        order: order
-      )
-    end
+    let!(:other_li1) { other_discount(line_item1, amount: -3, label: 'PROMO_LI1') }
+    let!(:other_li2) { other_discount(line_item2, amount: -4, label: 'PROMO_LI2') }
 
-    let!(:non_spl_adj_li1) do
-      line_item1.adjustments.create!(
-        preferred_external_source_type: 'Promotion',
-        amount: -3,
-        label: 'PROMO_LI1',
-        eligible: true,
-        state: 'open',
-        order: order
-      )
-    end
+    context 'when the cart has at least one SPL row' do
+      let!(:spl_li2) { create_spl_discount(line_item2, amount: -2, label: 'SPARTA') }
 
-    let!(:non_spl_adj_li2) do
-      line_item2.adjustments.create!(
-        preferred_external_source_type: 'Promotion',
-        amount: -4,
-        label: 'PROMO_LI2',
-        eligible: true,
-        state: 'open',
-        order: order
-      )
-    end
+      it 'removes every other row from the line items' do
+        described_class.destroy_not_spl_adjustments(cart)
 
-    context 'when order has at least one SPL adjustment' do
-      it 'removes all non-SPL adjustments from all line items' do
-        expect(line_item1.adjustments.count).to eq(2)
-        expect(line_item2.adjustments.count).to eq(1)
-
-        described_class.destroy_not_spl_adjustments(order)
-
-        line_item1.reload
-        line_item2.reload
-
-        expect(line_item1.adjustments.where('preferences LIKE ?', '%:external_source_type: SPL%').count).to eq(1)
-        expect(line_item1.adjustments.where.not('preferences LIKE ?', '%:external_source_type: SPL%')).to be_empty
-        expect(line_item2.adjustments).to be_empty
+        expect(Spree::Discount.where(cart_id: cart.id)).to contain_exactly(spl_li2)
       end
     end
 
-    context 'when order has no SPL adjustments' do
-      before do
-        spl_adj_li1.destroy
-        line_item1.reload
+    context 'when the cart has no SPL rows' do
+      it 'keeps all rows' do
+        expect { described_class.destroy_not_spl_adjustments(cart) }.not_to change(Spree::Discount, :count)
       end
+    end
+  end
 
-      it 'does nothing and keeps all adjustments' do
-        expect do
-          described_class.destroy_not_spl_adjustments(order)
-        end.not_to(change { Spree::Adjustment.count })
+  describe 'Sparta delivery line' do
+    let(:cart) { create(:cart_ready_for_delivery) }
+    let(:fulfillment) { cart.fulfillments.first }
 
-        expect(line_item1.adjustments.where('preferences LIKE ?', '%:external_source_type: Promotion%').count).to eq(1)
-        expect(line_item2.adjustments.where('preferences LIKE ?', '%:external_source_type: Promotion%').count).to eq(1)
-      end
+    around do |example|
+      with_spl_config(shipping_product_code: 'UI00008-III00-000000-000') { example.run }
+    end
+
+    it 'also removes SPL rows from fulfillments' do
+      create_spl_discount(fulfillment, amount: -1, label: 'Free delivery')
+
+      described_class.destroy_all_sparta_adjustments(cart)
+
+      expect(Spl::Discounts.for_fulfillment(fulfillment)).to be_empty
     end
   end
 end

@@ -3,7 +3,7 @@
 require 'rails_helper'
 
 RSpec.describe Spl::StorePrivateMetadataService, type: :service do
-  let(:private_metadata) do
+  let(:metadata) do
     {
       'spl_url' => 'https://spl.test',
       'spl_api_user' => 'user',
@@ -17,7 +17,7 @@ RSpec.describe Spl::StorePrivateMetadataService, type: :service do
     }
   end
 
-  let(:store) { instance_double(Spree::Store, private_metadata: private_metadata) }
+  let(:store) { instance_double(Spree::Store, metadata: metadata) }
 
   describe '.all' do
     context 'when store is nil' do
@@ -26,33 +26,33 @@ RSpec.describe Spl::StorePrivateMetadataService, type: :service do
       end
     end
 
-    context 'when store.private_metadata is nil' do
-      let(:store) { instance_double(Spree::Store, private_metadata: nil) }
+    context 'when store.metadata is nil' do
+      let(:store) { instance_double(Spree::Store, metadata: nil) }
 
       it 'returns an empty hash' do
         expect(described_class.all(store)).to eq({})
       end
     end
 
-    it 'returns the private_metadata contents' do
-      expect(described_class.all(store)).to eq(private_metadata)
+    it 'returns the metadata contents' do
+      expect(described_class.all(store)).to eq(metadata)
     end
 
     it 'returns a copy that does not allow mutation of the original store hash' do
       result = described_class.all(store)
       result['spl_url'] = 'https://changed.test'
 
-      expect(store.private_metadata['spl_url']).to eq('https://spl.test')
+      expect(store.metadata['spl_url']).to eq('https://spl.test')
     end
 
     it 'deep-dups nested hashes (if present) so nested mutation does not affect the original' do
       nested = { 'outer' => { 'inner' => 'value' } }
-      store_with_nested = instance_double(Spree::Store, private_metadata: nested)
+      store_with_nested = instance_double(Spree::Store, metadata: nested)
 
       result = described_class.all(store_with_nested)
       result['outer']['inner'] = 'changed'
 
-      expect(store_with_nested.private_metadata['outer']['inner']).to eq('value')
+      expect(store_with_nested.metadata['outer']['inner']).to eq('value')
     end
   end
 
@@ -85,12 +85,12 @@ RSpec.describe Spl::StorePrivateMetadataService, type: :service do
 
     it 'does not allow callers to mutate nested values through the returned hash' do
       nested = { 'cfg' => { 'token' => 'abc' } }
-      store_with_nested = instance_double(Spree::Store, private_metadata: nested)
+      store_with_nested = instance_double(Spree::Store, metadata: nested)
 
       cfg = described_class.fetch(store_with_nested, :cfg)
       cfg['token'] = 'changed'
 
-      expect(store_with_nested.private_metadata['cfg']['token']).to eq('abc')
+      expect(store_with_nested.metadata['cfg']['token']).to eq('abc')
     end
   end
 end

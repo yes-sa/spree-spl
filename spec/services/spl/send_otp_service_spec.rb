@@ -6,7 +6,7 @@ RSpec.describe Spl::SendOtpService, type: :service do
   let(:store) do
     instance_double(
       Spree::Store,
-      private_metadata: { 'spl_url' => 'https://spl.test' }
+      metadata: { 'spl_url' => 'https://spl.test' }
     )
   end
 

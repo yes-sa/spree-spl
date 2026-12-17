@@ -88,9 +88,15 @@ module Spl
     def product_not_promoted?(variant_id)
       @products.any? do |product|
         (product.variants.presence || [product.default_variant]).any? do |var|
-          var.id == variant_id && var.price != var.compare_at_price && var.compare_at_price.to_i.positive?
+          var.id == variant_id && variant_price(var) != var.compare_at_price && var.compare_at_price.to_i.positive?
         end
       end
+    end
+
+    # Spree 5 `Variant#price` (DefaultPrice, removed in 6.0) without legacy
+    # default prices: the base price in the default store's currency.
+    def variant_price(variant)
+      variant.amount_in(::Spree::Store.default.default_currency)
     end
 
     def generate_signature

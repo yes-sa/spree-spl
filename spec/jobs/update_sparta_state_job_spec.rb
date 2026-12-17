@@ -19,7 +19,7 @@ RSpec.describe UpdateSpartaStateJob, type: :job do
   let!(:store) do
     order.store.tap do |s|
       s.update!(
-        private_metadata: {
+        metadata: {
           'spl_url' => 'https://spl.test',
           'spl_api_user' => 'user',
           'spl_api_token' => 'token',
@@ -80,7 +80,7 @@ RSpec.describe UpdateSpartaStateJob, type: :job do
       let(:refund_response) { { 'errorCode' => '0' } }
 
       it 'finds transaction and performs refund' do
-        order.update(state: 'canceled')
+        order.update_columns(status: 'canceled', canceled_at: Time.current)
         stub_http_responses(find_tx, refund_response)
 
         expect do

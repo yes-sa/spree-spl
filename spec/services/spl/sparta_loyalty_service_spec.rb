@@ -9,7 +9,7 @@ RSpec.describe Spl::SpartaLoyaltyService, type: :service do
     create(
       :store,
       default_country: country,
-      private_metadata: {
+      metadata: {
         'spl_url' => 'https://spl.test',
         'spl_api_user' => 'user',
         'spl_api_token' => 'token',
@@ -86,7 +86,7 @@ RSpec.describe Spl::SpartaLoyaltyService, type: :service do
 
   before do
     allow(Spl::UrlCreatorService).to receive(:new)
-      .with(store.private_metadata['spl_url'])
+      .with(store.metadata['spl_url'])
       .and_return(url_creator_double)
   end
 
@@ -272,12 +272,16 @@ RSpec.describe Spl::SpartaLoyaltyService, type: :service do
 
   describe '#product_not_promoted?' do
     it 'returns true when compare_at_price is higher than price' do
+      # Spree 6: a product's factory price lands on its default variant, so the
+      # promoted variant is created on an existing product.
+      promo_product = create(:product)
       promo_variant = create(
         :variant,
+        product: promo_product,
         price: 10,
         compare_at_price: 20
       )
-      promo_product = create(:product, variants: [promo_variant])
+      promo_product.reload
 
       service_with_products = described_class.new(
         order_token,

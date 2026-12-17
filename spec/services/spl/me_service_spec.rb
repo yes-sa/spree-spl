@@ -6,8 +6,8 @@ RSpec.describe Spl::MeService, type: :service do
   subject(:service) { described_class.new(user, store) }
 
   let(:country) { create(:country) }
-  let(:user) { create(:user, private_metadata: { 'spl_access_token' => 'access-token-123' }) }
-  let(:store) { create(:store, default_country: country, private_metadata: { 'spl_url' => 'https://api.example.test' }) }
+  let(:user) { create(:user, metadata: { 'spl_access_token' => 'access-token-123' }) }
+  let(:store) { create(:store, default_country: country, metadata: { 'spl_url' => 'https://api.example.test' }) }
   let(:env) { { 'spl_prg_code' => 'PRG001' } }
   let(:me_url) { 'https://api.example.test/me' }
 
@@ -162,7 +162,7 @@ RSpec.describe Spl::MeService, type: :service do
 
     context 'when the access token has expired' do
       let(:user) do
-        create(:user, private_metadata: {
+        create(:user, metadata: {
                  'spl_access_token' => 'expired-access-token',
                  'spl_refresh_token' => 'refresh-token-123',
                  'unrelated_key' => 'preserved-value'
@@ -194,7 +194,7 @@ RSpec.describe Spl::MeService, type: :service do
 
       it 'refreshes the tokens, preserves metadata and retries the request' do
         expect(service.call).to eq(success_response)
-        expect(user.reload.private_metadata).to include(
+        expect(user.reload.metadata).to include(
           'spl_access_token' => 'refreshed-access-token',
           'spl_refresh_token' => 'refreshed-refresh-token',
           'unrelated_key' => 'preserved-value'

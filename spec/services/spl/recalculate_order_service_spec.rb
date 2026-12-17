@@ -41,7 +41,7 @@ RSpec.describe Spl::RecalculateOrderService do
     create(:line_item, order: order)
     service = described_class.new(order, user: user, store: store)
     fingerprint = service.send(:basket_fingerprint)
-    order.update!(private_metadata: { 'spl_basket_fingerprint' => fingerprint })
+    order.update!(metadata: { 'spl_basket_fingerprint' => fingerprint })
 
     expect(PromotionSwitcherService).not_to receive(:new)
 
@@ -52,7 +52,7 @@ RSpec.describe Spl::RecalculateOrderService do
     create(:line_item, order: order)
     service = described_class.new(order, user: user, store: store, force: true)
     fingerprint = service.send(:basket_fingerprint)
-    order.update!(private_metadata: { 'spl_basket_fingerprint' => fingerprint })
+    order.update!(metadata: { 'spl_basket_fingerprint' => fingerprint })
 
     described_class.new(order, user: user, store: store, force: true).call
 
