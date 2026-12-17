@@ -3,7 +3,7 @@
 # Opt-in multi-coupon path (Spree::Spl.config.multi_coupon_adjustments = true).
 # Default ApplySpartaDiscountService keeps the legacy single-adjustment behaviour.
 class ApplySpartaMultiCouponDiscountService # rubocop:disable Metrics/ClassLength
-  SPL_SOURCE_TYPE = 'SPL'
+  SPL_SOURCE_TYPE = Spl::Discounts::SOURCE_TYPE
 
   def initialize(response, order)
     @basket = response['response']['basket']
@@ -39,7 +39,7 @@ class ApplySpartaMultiCouponDiscountService # rubocop:disable Metrics/ClassLengt
   end
 
   def spl_adjustments_for(line_item)
-    line_item.adjustments.where('preferences LIKE ?', "%:external_source_type: #{SPL_SOURCE_TYPE}%")
+    Spl::Discounts.for_line_item(line_item)
   end
 
   def sparta_discounts_for(sparta_item)
@@ -67,12 +67,12 @@ class ApplySpartaMultiCouponDiscountService # rubocop:disable Metrics/ClassLengt
     existing = spl_adjustments_for(line_item).to_a
     wanted_names = discounts.pluck(:external_name)
 
-    stale = existing.reject { |adjustment| wanted_names.include?(adjustment.preferred_external_name) }
+    stale = existing.reject { |adjustment| wanted_names.include?(Spl::Discounts.external_name(adjustment)) }
     remove_stale_adjustments(line_item, stale)
 
     discounts.each do |discount|
       adjustment = existing.find do |existing_adjustment|
-        !existing_adjustment.destroyed? && existing_adjustment.preferred_external_name == discount[:external_name]
+        !stale.include?(existing_adjustment) && Spl::Discounts.external_name(existing_adjustment) == discount[:external_name]
       end
 
       if adjustment
@@ -86,7 +86,7 @@ class ApplySpartaMultiCouponDiscountService # rubocop:disable Metrics/ClassLengt
   def remove_stale_adjustments(line_item, stale)
     return if stale.empty?
 
-    relation = line_item.adjustments.where(id: stale.map(&:id))
+    relation = Spree::Discount.where(id: stale.map(&:id))
     RemoveSpartaDiscountService.destroy_inactive_adjustments(relation, line_item, order)
   end
 
@@ -98,27 +98,28 @@ class ApplySpartaMultiCouponDiscountService # rubocop:disable Metrics/ClassLengt
   end
 
   def create_spl_adjustment(line_item, discount)
-    line_item.adjustments.create(
-      adjustable: line_item,
-      amount: discount[:amount],
-      included: false,
-      label: discount[:label],
-      order: order,
-      preferred_external_source_type: SPL_SOURCE_TYPE,
-      preferred_trade_agreement_number: discount[:trade_agreement_number],
-      preferred_external_name: discount[:external_name]
-    )
+    create_spl_discount(line_item, discount)
     recalculate(line_item)
   end
 
-  def recalculate(line_item)
-    Spree::Dependencies.cart_recalculate_service.constantize.call(order: order, line_item: line_item)
+  def create_spl_discount(adjustable, discount)
+    Spl::Discounts.create(
+      adjustable,
+      amount: discount[:amount],
+      label: discount[:label],
+      external_name: discount[:external_name],
+      trade_agreement_number: discount[:trade_agreement_number]
+    )
+  end
+
+  def recalculate(_adjustable = nil)
+    order.reload.recalculate_totals!
   end
 
   def sync_shipping_spl_adjustments
     return unless Spl::ShippingBasketLine.enabled?
 
-    shipment = order.shipments.first
+    shipment = order.fulfillments.first
     shipping_item = basket.find { |item| Spl::ShippingBasketLine.shipping_pos?(item['pos']) }
     discounts = sparta_discounts_for(shipping_item)
 
@@ -147,18 +148,18 @@ class ApplySpartaMultiCouponDiscountService # rubocop:disable Metrics/ClassLengt
   end
 
   def spl_adjustments_for_shipment(shipment)
-    shipment.adjustments.where('preferences LIKE ?', "%:external_source_type: #{SPL_SOURCE_TYPE}%")
+    Spl::Discounts.for_fulfillment(shipment)
   end
 
   def sync_spl_adjustments_for_shipment(shipment, discounts)
     existing = spl_adjustments_for_shipment(shipment).to_a
     wanted_names = discounts.pluck(:external_name)
 
-    stale = existing.reject { |adjustment| wanted_names.include?(adjustment.preferred_external_name) }
+    stale = existing.reject { |adjustment| wanted_names.include?(Spl::Discounts.external_name(adjustment)) }
     remove_stale_shipment_adjustments(shipment, stale)
 
     discounts.each do |discount|
-      adjustment = find_shipment_adjustment(existing, discount[:external_name])
+      adjustment = find_shipment_adjustment(existing - stale, discount[:external_name])
       if adjustment
         update_spl_shipment_adjustment(adjustment, discount, shipment)
       else
@@ -166,40 +167,31 @@ class ApplySpartaMultiCouponDiscountService # rubocop:disable Metrics/ClassLengt
       end
     end
 
-    order.updater.update
+    recalculate
   end
 
   def find_shipment_adjustment(existing, external_name)
     existing.find do |adjustment|
-      !adjustment.destroyed? && adjustment.preferred_external_name == external_name
+      Spl::Discounts.external_name(adjustment) == external_name
     end
   end
 
   def remove_stale_shipment_adjustments(shipment, stale)
     return if stale.empty?
 
-    shipment.adjustments.where(id: stale.map(&:id)).destroy_all
-    ::Spree::Adjustable::AdjustmentsUpdater.update(shipment)
+    Spree::Discount.where(id: stale.map(&:id)).destroy_all
+    recalculate
   end
 
   def update_spl_shipment_adjustment(adjustment, discount, shipment)
     return if adjustment.amount == discount[:amount] && adjustment.label == discount[:label]
 
     adjustment.update(amount: discount[:amount], label: discount[:label])
-    ::Spree::Adjustable::AdjustmentsUpdater.update(shipment)
+    recalculate
   end
 
   def create_spl_shipment_adjustment(shipment, discount)
-    shipment.adjustments.create(
-      adjustable: shipment,
-      amount: discount[:amount],
-      included: false,
-      label: discount[:label],
-      order: order,
-      preferred_external_source_type: SPL_SOURCE_TYPE,
-      preferred_trade_agreement_number: discount[:trade_agreement_number],
-      preferred_external_name: discount[:external_name]
-    )
-    ::Spree::Adjustable::AdjustmentsUpdater.update(shipment)
+    create_spl_discount(shipment, discount)
+    recalculate
   end
 end

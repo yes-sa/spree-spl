@@ -20,7 +20,7 @@ module Spl
       @store = store
       @coupons = Array(coupons).map { |code| code.to_s.strip }.compact_blank
       @shipping_amount = shipping_amount
-      @url = URI.parse(Spl::UrlCreatorService.new(store.private_metadata['spl_url']).sale)
+      @url = URI.parse(Spl::UrlCreatorService.new(store.metadata['spl_url']).sale)
     end
 
     def call
@@ -42,11 +42,11 @@ module Spl
     def prepare_basket_body # rubocop:disable Metrics/MethodLength
       body = {
         ver: 4,
-        apiUser: @store.private_metadata['spl_api_user'],
-        apiToken: @store.private_metadata['spl_api_token'],
-        partnerCode: @store.private_metadata['spl_partner_code'],
-        placeCode: @store.private_metadata['spl_place_code'],
-        mode: @store.private_metadata['spl_mode'],
+        apiUser: @store.metadata['spl_api_user'],
+        apiToken: @store.metadata['spl_api_token'],
+        partnerCode: @store.metadata['spl_partner_code'],
+        placeCode: @store.metadata['spl_place_code'],
+        mode: @store.metadata['spl_mode'],
         date: @date,
         no: @order_token,
         orderNo: @order_token,
@@ -95,10 +95,10 @@ module Spl
 
     def generate_signature
       check_only = @check_only ? 1 : ''
-      data = "#{@store.private_metadata['spl_partner_code']}#{@store.private_metadata['spl_place_code']}#{@date}#{@order_token}#{check_only}#{@card_number}" # rubocop:disable Layout/LineLength
+      data = "#{@store.metadata['spl_partner_code']}#{@store.metadata['spl_place_code']}#{@date}#{@order_token}#{check_only}#{@card_number}" # rubocop:disable Layout/LineLength
       Rails.logger.debug data.inspect
       signature_base = Digest::SHA256.hexdigest(data)
-      Digest::SHA256.hexdigest(signature_base + @store.private_metadata['spl_pos_key'])
+      Digest::SHA256.hexdigest(signature_base + @store.metadata['spl_pos_key'])
     end
   end
 end

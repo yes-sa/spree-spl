@@ -1,7 +1,10 @@
 # frozen_string_literal: true
 
+# Writes the discounts of a Sparta `/api/tx/sale` answer as SPL discount rows
+# (Spree 6 `Spree::Discount`, see Spl::Discounts) — one per line item in the
+# legacy mode, one per Sparta discount when `multi_coupon_adjustments` is on.
 class ApplySpartaDiscountService
-  SPL_SOURCE_TYPE = 'SPL'
+  SPL_SOURCE_TYPE = Spl::Discounts::SOURCE_TYPE
 
   def initialize(response, order)
     @basket = response['response']['basket']
@@ -42,48 +45,44 @@ class ApplySpartaDiscountService
   end
 
   def spl_adjustment_present_and_spl_discounts_nil?(sparta_item, line_item)
-    unless sparta_item['discounts'].nil? &&
-           line_item.adjustments.any? { |a| a.preferred_external_source_type == SPL_SOURCE_TYPE }
-      return false
-    end
+    return false unless sparta_item['discounts'].nil? && Spl::Discounts.for_line_item(line_item).exists?
 
-    adjustments = line_item.adjustments.where('preferences LIKE ?', "%:external_source_type: #{SPL_SOURCE_TYPE}%")
-    RemoveSpartaDiscountService.destroy_inactive_adjustments(adjustments, line_item, order)
+    RemoveSpartaDiscountService.destroy_inactive_adjustments(Spl::Discounts.for_line_item(line_item), line_item, order)
   end
 
   def discounts_present?(line_item, label)
-    adjustments = line_item.adjustments.select { |a| a.preferred_external_source_type == SPL_SOURCE_TYPE }
-    return if adjustments.blank? # rubocop:disable Style/ReturnNilInPredicateMethodDefinition
+    discounts = Spl::Discounts.for_line_item(line_item).to_a
+    return if discounts.blank? # rubocop:disable Style/ReturnNilInPredicateMethodDefinition
 
-    existing_labels = adjustments.pluck(:label)
-    return if existing_labels.include?(label) # rubocop:disable Style/ReturnNilInPredicateMethodDefinition
+    return if discounts.map(&:label).include?(label) # rubocop:disable Style/ReturnNilInPredicateMethodDefinition
 
-    RemoveSpartaDiscountService.destroy_inactive_adjustments(adjustments, line_item, order)
+    RemoveSpartaDiscountService.destroy_inactive_adjustments(Spl::Discounts.for_line_item(line_item), line_item, order)
   end
 
   def create_sparta_adjustment(order, amount, label, line_item)
-    return if amount.zero? || line_item.adjustments.find_by(label: label, amount: amount).present?
+    return if amount.zero? || line_item.discounts.reload.find_by(label: label, amount: amount).present?
 
-    line_item.adjustments.create(
-      adjustable: line_item,
+    Spl::Discounts.create(
+      line_item,
       amount: amount,
-      included: false,
       label: label,
-      order: order,
-      **preferences
+      external_name: preferences[:preferred_external_name],
+      trade_agreement_number: preferences[:preferred_trade_agreement_number]
     )
 
-    Spree::Dependencies.cart_recalculate_service.constantize.call(order: order, line_item: line_item)
+    order.reload.recalculate_totals!
   end
 
   def update_sparta_adjustment(line_item, label, amount)
-    adjustments = line_item.adjustments
-    return if amount.zero? || adjustments.find_by(label: label).nil?
-    return if adjustments.find_by(label: label, amount: amount).present?
+    discounts = line_item.discounts.reload
+    return if amount.zero? || discounts.find_by(label: label).nil?
+    return if discounts.find_by(label: label, amount: amount).present?
 
-    adjustments.find_by(label: label).update(amount: amount)
+    discounts.find_by(label: label).update(amount: amount)
   end
 
+  # Memoized on purpose: the legacy service took the trade agreement of the
+  # first discounted basket line for every line (pinned by spec).
   def preferences(sparta_item: nil)
     external_name = sparta_item&.fetch('discounts')&.first&.fetch('name')
     trade_agreement_number = external_name&.split('.')&.first

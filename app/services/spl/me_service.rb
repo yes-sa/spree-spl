@@ -10,7 +10,7 @@ module Spl
     include LoginCheckHelper
 
     def initialize(user, store)
-      @me_url = URI.parse(Spl::UrlCreatorService.new(store.private_metadata['spl_url']).me)
+      @me_url = URI.parse(Spl::UrlCreatorService.new(store.metadata['spl_url']).me)
       @user = user
       @store = store
       @env = Spl::StorePrivateMetadataService.all(store)
@@ -18,7 +18,7 @@ module Spl
     end
 
     def call
-      return unless @user.present? && @user.private_metadata.present?
+      return unless @user.present? && @user.metadata.present?
       return unless logged_user?(@user)
 
       response = send_request(@me_url, body)
@@ -40,7 +40,7 @@ module Spl
       {
         context: {
           prgCode: @env['spl_prg_code'],
-          oauthToken: @user.private_metadata['spl_access_token']
+          oauthToken: @user.metadata['spl_access_token']
         }
       }
     end

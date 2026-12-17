@@ -49,7 +49,7 @@ module Spl
 
     # @todo: refactor this and build_post_request method usages to use Spl::SendRequestService instead
     def verify_card_request
-      url = URI.parse(Spl::UrlCreatorService.new(@store.private_metadata['spl_url']).check_card)
+      url = URI.parse(Spl::UrlCreatorService.new(@store.metadata['spl_url']).check_card)
       http = Net::HTTP.new(url.host, url.port)
       http.use_ssl = true
 
@@ -70,10 +70,10 @@ module Spl
       {
         ver: 4,
         requestId: uuid,
-        apiUser: @store.private_metadata['spl_api_user'],
-        apiToken: @store.private_metadata['spl_api_token'],
-        partnerCode: @store.private_metadata['spl_partner_code'],
-        placeCode: @store.private_metadata['spl_place_code'],
+        apiUser: @store.metadata['spl_api_user'],
+        apiToken: @store.metadata['spl_api_token'],
+        partnerCode: @store.metadata['spl_partner_code'],
+        placeCode: @store.metadata['spl_place_code'],
         date: date_in_ms,
         cardNo: card_number,
         signature: signature(date_in_ms, card_number),
@@ -82,10 +82,10 @@ module Spl
     end
 
     def signature(date, card_number)
-      data = "#{@store.private_metadata['spl_partner_code']}#{@store.private_metadata['spl_place_code']}#{date}#{card_number}"
+      data = "#{@store.metadata['spl_partner_code']}#{@store.metadata['spl_place_code']}#{date}#{card_number}"
       Rails.logger.debug data.inspect
       signature_base = Digest::SHA256.hexdigest(data)
-      Digest::SHA256.hexdigest(signature_base + @store.private_metadata['spl_pos_key'])
+      Digest::SHA256.hexdigest(signature_base + @store.metadata['spl_pos_key'])
     end
 
     def cards_assigned_user(card_number)

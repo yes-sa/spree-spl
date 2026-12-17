@@ -9,7 +9,7 @@ module Spl
 
     def initialize(date, mobile_country, phone_number, store)
       @date = date.to_i * 1000
-      @send_otp_url = URI.parse(Spl::UrlCreatorService.new(store.private_metadata['spl_url']).send_otp)
+      @send_otp_url = URI.parse(Spl::UrlCreatorService.new(store.metadata['spl_url']).send_otp)
       @mobile_country = mobile_country
       @phone_number = phone_number
       @env = Spl::StorePrivateMetadataService.all(store)

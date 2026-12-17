@@ -5,7 +5,7 @@ module Spl
     module_function
 
     def all(store)
-      (store&.private_metadata || {}).deep_dup
+      (store&.metadata || {}).deep_dup
     end
 
     def fetch(store, key, default: nil)

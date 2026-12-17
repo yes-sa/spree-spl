@@ -8,7 +8,7 @@ module Spl
     include SplServiceHelper
 
     def initialize(user, store, params)
-      @register_url = URI.parse(Spl::UrlCreatorService.new(store.private_metadata['spl_url']).register)
+      @register_url = URI.parse(Spl::UrlCreatorService.new(store.metadata['spl_url']).register)
       @user = user
       @store = store
       @params = params
@@ -41,7 +41,7 @@ module Spl
 
       Rails.logger.info "[SPL] Attempting session upgrade with otpLoginToken for card #{spl_card}"
       # Trigger an internal login to upgrade the session immediately.
-      # LoginAccountService saves user-scoped tokens to private_metadata on success.
+      # LoginAccountService saves user-scoped tokens to metadata on success.
       # We pass the card_number so LoginAccountService uses it as the login identifier.
       Spl::LoginAccountService.new(
         @user,
@@ -61,7 +61,7 @@ module Spl
       {
         context: {
           oauthToken: access_token,
-          prgCode: @store.private_metadata['spl_prg_code']
+          prgCode: @store.metadata['spl_prg_code']
         },
         person: {
           firstName: @user[:first_name],
@@ -75,8 +75,8 @@ module Spl
           }
         },
         authCode: @params,
-        partnerCode: @store.private_metadata['spl_partner_code'],
-        placeCode: @store.private_metadata['spl_place_code']
+        partnerCode: @store.metadata['spl_partner_code'],
+        placeCode: @store.metadata['spl_place_code']
       }
     end
 

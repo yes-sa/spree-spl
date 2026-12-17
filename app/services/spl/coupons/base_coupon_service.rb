@@ -10,13 +10,13 @@ module Spl
       include ErrorHandlingHelper
       include LoginCheckHelper
 
-      def satisfied_preconditions?(private_metadata)
-        user_has_private_metadata?(private_metadata) &&
+      def satisfied_preconditions?(metadata)
+        user_has_metadata?(metadata) &&
           logged_user?(@user)
       end
 
-      def user_has_private_metadata?(private_metadata)
-        private_metadata.present?
+      def user_has_metadata?(metadata)
+        metadata.present?
       end
     end
   end

@@ -9,7 +9,7 @@ module Spl
         end
       end
 
-      def initialize(order, code = nil, user: order&.user, store: order&.store)
+      def initialize(order, code = nil, user: order&.customer, store: order&.store)
         @order = order
         @code = code
         @user = user

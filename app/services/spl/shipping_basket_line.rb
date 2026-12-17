@@ -22,7 +22,7 @@ module Spl
         # Only include shipping when Spree has a shipment we can attach SPL
         # adjustments to. Estimated cart shipping without a shipment would make
         # SPL return delivery discounts we then skip — wiping product discounts.
-        return unless order&.shipments&.any?
+        return unless order&.fulfillments&.any?
 
         resolver = ::Spree::Spl.config.shipping_amount_resolver
         amount = resolver ? resolver.call(order) : default_amount_for(order)
@@ -53,10 +53,10 @@ module Spl
       def default_amount_for(order)
         return unless order
 
-        shipment = order.shipments.to_a.find { |s| s.cost.to_d.positive? } || order.shipments.first
+        shipment = order.fulfillments.to_a.find { |s| s.cost.to_d.positive? } || order.fulfillments.first
         return shipment.cost.to_d if shipment&.cost
 
-        total = order.shipment_total.to_d
+        total = order.delivery_total.to_d
         total.positive? ? total : nil
       end
     end

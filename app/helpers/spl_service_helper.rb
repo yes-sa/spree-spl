@@ -9,13 +9,13 @@ module SplServiceHelper
   # using customer oriented endpoints
   # @param [user: Spree::User]
   def refresh_user_token(user, store)
-    metadata = user.private_metadata&.stringify_keys
+    metadata = user.metadata&.stringify_keys
     refresh_token = metadata&.dig('spl_refresh_token')
     return if refresh_token.blank?
 
     response = Spl::OauthTokenService.new(DateTime.current, store).refresh_token(refresh_token)
 
-    user.update!(private_metadata: metadata.merge(
+    user.update!(metadata: metadata.merge(
       'spl_access_token' => response.fetch('accessToken'),
       'spl_refresh_token' => response.fetch('refreshToken')
     ))

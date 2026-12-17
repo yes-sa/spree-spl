@@ -2,6 +2,12 @@ pl:
   order:
     loyalty_card_missing: Do zamówienia nie przypisano karty lojalnościowej
   spl:
+    discount_codes:
+      errors:
+        blank: "Kod nie istnieje. Upewnij się, że jest poprawny, lub kontynuuj zakupy bez kodu."
+        invalid_format: "Kod nie istnieje. Upewnij się, że jest poprawny, lub kontynuuj zakupy bez kodu."
+        not_valid: "Kod nie istnieje. Upewnij się, że jest poprawny, lub kontynuuj zakupy bez kodu."
+        disabled: "Kody rabatowe są wyłączone."
     user:
       card_number: Numer karty klubowej został przypisany do konta
       card_active: Aktywacja karty SPL

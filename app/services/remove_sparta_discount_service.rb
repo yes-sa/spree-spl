@@ -1,57 +1,62 @@
 # frozen_string_literal: true
 
+# Removes SPL discount rows (Spree 6 `Spree::Discount`, see Spl::Discounts).
+#
+# Spree 5 first flagged the adjustments ineligible, recalculated, then
+# destroyed them. Spree 6 rows have no eligibility: they are destroyed and the
+# owner's totals recalculated, which leaves the same end state.
 class RemoveSpartaDiscountService
-  SPL_SOURCE_TYPE = 'SPL'
+  SPL_SOURCE_TYPE = Spl::Discounts::SOURCE_TYPE
 
   def self.destroy_all_sparta_adjustments(order)
     order.line_items.each do |line_item|
-      next unless line_item.adjustments.any? { |adj| adj.preferred_external_source_type == SPL_SOURCE_TYPE }
+      discounts = Spl::Discounts.for_line_item(line_item)
+      next unless discounts.exists?
 
-      adjustments = line_item.adjustments.where('preferences LIKE ?', "%:external_source_type: #{SPL_SOURCE_TYPE}%")
-      destroy_adjustments(adjustments, line_item, order)
-
-      adjustments.where('preferences LIKE ?', "%:external_source_type: #{SPL_SOURCE_TYPE}%").destroy_all
+      destroy_adjustments(discounts, line_item, order)
     end
 
     return unless Spl::ShippingBasketLine.enabled?
 
-    order.shipments.each do |shipment|
+    order.fulfillments.each do |shipment|
       destroy_shipment_spl_adjustments(shipment, order)
     end
   end
 
   def self.destroy_shipment_spl_adjustments(shipment, order)
-    adjustments = shipment.adjustments.where('preferences LIKE ?', "%:external_source_type: #{SPL_SOURCE_TYPE}%")
-    return if adjustments.blank?
+    discounts = Spl::Discounts.for_fulfillment(shipment)
+    return if discounts.blank?
 
-    adjustments.destroy_all
-    ::Spree::Adjustable::AdjustmentsUpdater.update(shipment)
-    order.updater.update
+    discounts.destroy_all
+    recalculate(order)
   end
 
   def self.destroy_inactive_adjustments(adjustments, line_item, order)
     destroy_adjustments(adjustments, line_item, order)
-    adjustments.where(eligible: true).update_all(eligible: false, state: 'closed')
-
-    line_item.reload
-    ::Spree::Dependencies.cart_recalculate_service.constantize.call(order: order, line_item: line_item)
-
-    adjustments.destroy_all
   end
 
+  # SPL takes precedence over Spree promotions on line items: once any line
+  # carries an SPL discount, the other discount rows on line items go. The
+  # promotion adjuster does not write them back while SPL rows exist (see
+  # Spl::PromotionAdjusterDecorator).
   def self.destroy_not_spl_adjustments(order)
-    return unless order.line_items.any? { |line_item| line_item.adjustments.any? { |adj| adj.preferred_external_source_type == SPL_SOURCE_TYPE } }
+    return unless Spl::Discounts.any_on_line_items?(order)
 
-    order.line_items.each do |line_item|
-      adjustments_to_remove = line_item.adjustments.reject { |adj| adj.preferred_external_source_type == SPL_SOURCE_TYPE }
-      adjustments_to_remove.each(&:destroy)
-    end
+    others = Spree::Discount.where(line_item_id: order.line_items.select(:id))
+                            .where.not(id: Spl::Discounts.for_owner(order).select(:id))
+    return unless others.exists?
+
+    others.destroy_all
+    recalculate(order)
+  end
+
+  def self.recalculate(order)
+    order.reload.recalculate_totals!
   end
 
   private_class_method def self.destroy_adjustments(adjustments, line_item, order)
-    adjustments.where(eligible: true).update_all(eligible: false, state: 'closed')
-
+    adjustments.destroy_all
     line_item.reload
-    ::Spree::Dependencies.cart_recalculate_service.constantize.call(order: order, line_item: line_item)
+    recalculate(order)
   end
 end

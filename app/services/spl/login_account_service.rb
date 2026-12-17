@@ -8,7 +8,7 @@ module Spl
     include SplServiceHelper
 
     def initialize(user, store, params, raw_otp: false)
-      @login_url = URI.parse(Spl::UrlCreatorService.new(store.private_metadata['spl_url']).login)
+      @login_url = URI.parse(Spl::UrlCreatorService.new(store.metadata['spl_url']).login)
       @user = user
       @store = store
       @phone_number = user.phone
@@ -61,8 +61,8 @@ module Spl
     end
 
     def add_loyalty_tokens_to_user(access_token, refresh_token)
-      @user.private_metadata ||= {} if @user.private_metadata.blank?
-      @user.update!(private_metadata: @user.private_metadata.merge(
+      @user.metadata ||= {} if @user.metadata.blank?
+      @user.update!(metadata: @user.metadata.merge(
         spl_access_token: access_token,
         spl_refresh_token: refresh_token
       ))

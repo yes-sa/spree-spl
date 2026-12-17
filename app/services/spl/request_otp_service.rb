@@ -10,7 +10,7 @@ module Spl
     def initialize(date, store, params)
       @date = date.to_i * 1000
       @store = store
-      @request_otp_url = URI.parse(Spl::UrlCreatorService.new(store.private_metadata['spl_url']).request_otp)
+      @request_otp_url = URI.parse(Spl::UrlCreatorService.new(store.metadata['spl_url']).request_otp)
       @mobile_country = params[:mobile_country]
       @phone_number = params[:phone_number]
       @email = params[:email]
@@ -35,7 +35,7 @@ module Spl
       {
         context: {
           oauthToken: access_token,
-          prgCode: @store.private_metadata['spl_prg_code']
+          prgCode: @store.metadata['spl_prg_code']
         },
         channel: 'S', # S = SMS
         mobileCountry: @mobile_country,
@@ -48,7 +48,7 @@ module Spl
       {
         context: {
           oauthToken: access_token,
-          prgCode: @store.private_metadata['spl_prg_code']
+          prgCode: @store.metadata['spl_prg_code']
         },
         channel: 'E', # E = email
         email: @email
@@ -57,8 +57,8 @@ module Spl
 
     def generate_signature
       Spl::ClientSignatureService.new(@date,
-                                      @store.private_metadata['spl_api_token'],
-                                      @store.private_metadata['spl_signature_seed']).call
+                                      @store.metadata['spl_api_token'],
+                                      @store.metadata['spl_signature_seed']).call
     end
   end
 end

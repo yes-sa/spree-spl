@@ -13,7 +13,11 @@ module Spree
                     :manual_discount_codes,
                     :shipping_product_code,
                     :shipping_basket_pos,
-                    :shipping_amount_resolver
+                    :shipping_amount_resolver,
+                    :count_spl_in_discount_total,
+                    :suppress_promotion_scopes,
+                    :store_api_reprice,
+                    :store_api_reprice_guard
 
       def initialize
         @error_reporter = ->(message, extra = {}) { Rails.logger.warn("[SPL] #{message} #{extra.inspect}") }
@@ -29,6 +33,18 @@ module Spree
         @shipping_basket_pos = -1
         # Optional proc(order) -> Numeric|nil. Used only when shipping_product_code is set.
         @shipping_amount_resolver = nil
+
+        # Spree 6 (docs/SPREE6.md):
+        # SPL rows count in `discount_total` like they counted in Spree 5 `promo_total`.
+        @count_spl_in_discount_total = true
+        # Promotion scopes the promotion adjuster leaves out while SPL rows sit on
+        # line items (Spree 5 removed every other line-item adjustment).
+        @suppress_promotion_scopes = [:line_item]
+        # Store API cart responses reprice against Sparta first:
+        # :force (always ask Sparta), :fingerprint (only when the basket changed), :off.
+        @store_api_reprice = :force
+        # Optional proc(cart, customer) -> false to skip repricing (host-specific membership rules).
+        @store_api_reprice_guard = nil
       end
 
       def manual_discount_codes?

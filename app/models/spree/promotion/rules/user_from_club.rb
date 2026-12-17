@@ -3,9 +3,12 @@
 module Spree
   class Promotion
     module Rules
+      # Eligible when the buyer has an active, Sparta-validated club card.
+      # Spree 6: the promotable is a cart during checkout (or a draft order),
+      # and the buyer is `customer` (was `user`).
       class UserFromClub < PromotionRule
         def applicable?(promotable)
-          promotable.is_a?(Spree::Order)
+          promotable.is_a?(Spree::Order) || promotable.is_a?(Spree::Cart)
         end
 
         def eligible?(order, _options = {})
@@ -18,13 +21,13 @@ module Spree
         private
 
         def user_card_active?(order)
-          return false if order.user.nil?
+          return false if order.customer.nil?
 
-          ::Spl::Metafields.card_active(order.user) == true
+          ::Spl::Metafields.card_active(order.customer) == true
         end
 
         def user_card_valid?(order)
-          ::Spl::ValidateCardService.new(::Spl::Metafields.card_number(order.user), order.user, order.store).call
+          ::Spl::ValidateCardService.new(::Spl::Metafields.card_number(order.customer), order.customer, order.store).call
         end
       end
     end

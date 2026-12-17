@@ -10,7 +10,7 @@ module Spl
     def initialize(date, store)
       @date = date.to_i * 1000
       @env = Spl::StorePrivateMetadataService.all(store)
-      @token_url = URI.parse(Spl::UrlCreatorService.new(store.private_metadata['spl_url']).oauth_token)
+      @token_url = URI.parse(Spl::UrlCreatorService.new(store.metadata['spl_url']).oauth_token)
     end
 
     def annonymus_token

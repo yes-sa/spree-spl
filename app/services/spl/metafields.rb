@@ -1,15 +1,24 @@
 # frozen_string_literal: true
 
 module Spl
+  # Club card state kept as Spree custom fields (Spree 5 "metafields").
+  #
+  # Keys are unchanged: `spl.card_number` / `spl.card_active` on orders and
+  # customers, `consent.accept_spl_terms` on customers. In Spree 6:
+  # * definitions belong to a store (`store_id`), so they are looked up and
+  #   created for the record's store;
+  # * a cart has no definitions of its own: it writes values against the
+  #   order definitions and Spree copies them onto the order at checkout;
+  # * the customer model is `Spree.customer_class`.
   class Metafields
     CARD_NUMBER = 'spl.card_number'
     CARD_ACTIVE = 'spl.card_active'
     ACCEPT_TERMS = 'consent.accept_spl_terms'
 
     DEFINITIONS = {
-      CARD_NUMBER => { name: 'SPL card number', metafield_type: 'Spree::Metafields::ShortText' },
-      CARD_ACTIVE => { name: 'SPL card active', metafield_type: 'Spree::Metafields::Boolean' },
-      ACCEPT_TERMS => { name: 'SPL terms accepted', metafield_type: 'Spree::Metafields::Boolean' }
+      CARD_NUMBER => { label: 'SPL card number', field_type: 'short_text' },
+      CARD_ACTIVE => { label: 'SPL card active', field_type: 'boolean' },
+      ACCEPT_TERMS => { label: 'SPL terms accepted', field_type: 'boolean' }
     }.freeze
 
     class << self
@@ -65,70 +74,85 @@ module Spl
         users_with_card_number(card_number, except: user).exists?
       end
 
-      def ensure_definitions!
+      # Creates the definitions for +store+ (Spree 6 definitions are per store).
+      def ensure_definitions!(store = ::Spree::Store.default)
         DEFINITIONS.each_key do |full_key|
-          resource_types(full_key).each { |resource_type| definition(resource_type, full_key) }
+          resource_types(full_key).each { |resource_type| definition(resource_type, full_key, store) }
         end
       end
 
       def resource_types(full_key)
-        return [::Spree.user_class.to_s] if full_key == ACCEPT_TERMS
+        return [customer_resource_type] if full_key == ACCEPT_TERMS
 
-        [::Spree::Order.to_s, ::Spree.user_class.to_s]
+        [::Spree::Order.custom_field_definition_resource_type, customer_resource_type]
+      end
+
+      def customer_resource_type
+        ::Spree.customer_class.custom_field_definition_resource_type
       end
 
       private
 
       def users_with_card_number(card_number, except: nil)
-        scope = ::Spree.user_class.with_metafield_key_value(CARD_NUMBER, card_number)
+        scope = ::Spree.customer_class.with_custom_field_key_value(CARD_NUMBER, card_number)
         except&.id ? scope.where.not(id: except.id) : scope
       end
 
       # `serialize_value`, not `value`: the column is text, so a Boolean reads back as "true".
       def read(resource, full_key)
-        metafield_for(resource, full_key)&.serialize_value
+        custom_field_for(resource, full_key)&.serialize_value
       end
 
-      def metafield_for(resource, full_key)
-        return unless resource.respond_to?(:metafields) && resource.persisted?
+      def custom_field_for(resource, full_key)
+        return unless resource.respond_to?(:custom_fields) && resource.persisted?
 
         namespace, key = full_key.split('.')
-        resource.metafields.joins(:metafield_definition)
-                .find_by(spree_metafield_definitions: { namespace: namespace, key: key })
+        ::Spree::CustomField.joins(:custom_field_definition)
+                            .where(resource: resource)
+                            .find_by(::Spree::CustomFieldDefinition.table_name => {
+                                       namespace: namespace, key: key,
+                                       resource_type: resource.class.custom_field_definition_resource_type
+                                     })
       end
 
       def write(resource, full_key, value)
         return if resource.nil?
 
-        definition = definition_for(resource, full_key)
-        record = definition.metafield_type.constantize.find_or_initialize_by(
-          resource: resource, metafield_definition: definition
-        )
+        record = custom_field_for(resource, full_key)
 
         if value.nil?
-          record.destroy! if record.persisted?
-        else
-          record.value = value
-          record.save! if record.changed?
+          record&.destroy!
+          return
         end
+
+        definition = definition_for(resource, full_key)
+        record ||= definition.field_type_class.new(resource: resource, custom_field_definition: definition)
+        record.value = value
+        record.save! if record.new_record? || record.changed?
       end
 
       def definition_for(resource, full_key)
-        definition(resource.class.base_class.to_s, full_key)
+        definition(resource.class.custom_field_definition_resource_type, full_key, store_for(resource))
       end
 
-      def definition(resource_type, full_key)
+      def store_for(resource)
+        resource.try(:store) || ::Spree::Current.store || ::Spree::Store.default
+      end
+
+      def definition(resource_type, full_key, store)
         namespace, key = full_key.split('.')
         attributes = DEFINITIONS.fetch(full_key)
 
-        ::Spree::MetafieldDefinition.find_or_create_by!(
+        ::Spree::CustomFieldDefinition.find_or_create_by!(
+          store_id: store.id,
           resource_type: resource_type,
           namespace: namespace,
           key: key
         ) do |record|
-          record.name = attributes[:name]
-          record.metafield_type = attributes[:metafield_type]
-          record.display_on = 'both'
+          record.label = attributes[:label]
+          record.field_type = attributes[:field_type]
+          # Spree 5 `display_on: 'both'`.
+          record.storefront_visible = true
         end
       end
     end

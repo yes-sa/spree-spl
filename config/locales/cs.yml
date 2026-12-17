@@ -2,6 +2,12 @@ cs:
   order:
     loyalty_card_missing: K objednávce není přiřazena žádná věrnostní karta
   spl:
+    discount_codes:
+      errors:
+        blank: "The code does not exist. Make sure it is correct, or continue shopping without a code."
+        invalid_format: "The code does not exist. Make sure it is correct, or continue shopping without a code."
+        not_valid: "The code does not exist. Make sure it is correct, or continue shopping without a code."
+        disabled: "Discount codes are disabled."
     user:
       card_number: The club card number has been assigned to the account
       card_active: SPL card activation

@@ -5,6 +5,6 @@ module LoginCheckHelper
   # @param user [Spree::User]
   # @return [true, false]
   def logged_user?(user)
-    user&.private_metadata&.fetch('spl_access_token', nil).present?
+    user&.metadata&.fetch('spl_access_token', nil).present?
   end
 end

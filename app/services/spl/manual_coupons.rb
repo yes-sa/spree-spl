@@ -11,7 +11,7 @@ module Spl
     module_function
 
     def for_order(order)
-      Array(order&.private_metadata&.[](METADATA_KEY)).map { |code| normalize(code) }.compact_blank.uniq
+      Array(order&.metadata&.[](METADATA_KEY)).map { |code| normalize(code) }.compact_blank.uniq
     end
 
     def normalize(code)
@@ -25,8 +25,8 @@ module Spl
 
     def set!(order, codes)
       normalized = Array(codes).map { |code| normalize(code) }.compact_blank.uniq
-      metadata = (order.private_metadata || {}).stringify_keys
-      order.update!(private_metadata: metadata.merge(METADATA_KEY => normalized))
+      metadata = (order.metadata || {}).stringify_keys
+      order.update!(metadata: metadata.merge(METADATA_KEY => normalized))
       normalized
     end
 
@@ -48,12 +48,12 @@ module Spl
     end
 
     def store_sale_results!(order, coupons_payload)
-      metadata = (order.private_metadata || {}).stringify_keys
-      order.update!(private_metadata: metadata.merge(LAST_RESULTS_KEY => Array(coupons_payload)))
+      metadata = (order.metadata || {}).stringify_keys
+      order.update!(metadata: metadata.merge(LAST_RESULTS_KEY => Array(coupons_payload)))
     end
 
     def last_sale_results(order)
-      Array(order&.private_metadata&.[](LAST_RESULTS_KEY))
+      Array(order&.metadata&.[](LAST_RESULTS_KEY))
     end
 
     def result_for(order, code)

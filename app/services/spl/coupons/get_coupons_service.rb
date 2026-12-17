@@ -9,13 +9,13 @@ module Spl
 
       def initialize(user, store)
         @store = store
-        @find_coupons_url = URI.parse(Spl::UrlCreatorService.new(store.private_metadata['spl_url']).coupon_find)
+        @find_coupons_url = URI.parse(Spl::UrlCreatorService.new(store.metadata['spl_url']).coupon_find)
         @user = user
         @retry_counter = 0
       end
 
       def call
-        return unless satisfied_preconditions?(@user&.private_metadata)
+        return unless satisfied_preconditions?(@user&.metadata)
 
         response = send_request(@find_coupons_url, body)
         response_body = JSON.parse(response.body)
@@ -35,8 +35,8 @@ module Spl
       def body
         {
           context: {
-            prgCode: @store.private_metadata['spl_prg_code'],
-            oauthToken: @user.private_metadata['spl_access_token']
+            prgCode: @store.metadata['spl_prg_code'],
+            oauthToken: @user.metadata['spl_access_token']
           },
           withArchival: true
         }

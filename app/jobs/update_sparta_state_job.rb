@@ -47,21 +47,21 @@ class UpdateSpartaStateJob < ActiveJob::Base # rubocop:disable Metrics/ClassLeng
 
   def update_order_status(order_token, basket, date, card_number, store, order_number = '', coupons = [])
     body = build_body(order_token, basket, date, card_number, order_number, store, coupons)
-    sale_url = URI.parse(Spl::UrlCreatorService.new(store.private_metadata['spl_url']).sale)
+    sale_url = URI.parse(Spl::UrlCreatorService.new(store.metadata['spl_url']).sale)
     response_body = send_request(sale_url, body)
     handle_response(response_body)
   end
 
   def find_transaction(order_token, store)
     body = build_find_transaction_body(order_token, store)
-    order_find_url = URI.parse(Spl::UrlCreatorService.new(store.private_metadata['spl_url']).find)
+    order_find_url = URI.parse(Spl::UrlCreatorService.new(store.metadata['spl_url']).find)
     response_body = send_request(order_find_url, body)
     response_body&.dig('response', 0) if response_body && response_body['errorCode'] == '0'
   end
 
   def refund(order_token, basket, date, store, card_number)
     body = build_refund_body(order_token, basket, date, card_number, store)
-    refund_url = URI.parse(Spl::UrlCreatorService.new(store.private_metadata['spl_url']).sale_refund)
+    refund_url = URI.parse(Spl::UrlCreatorService.new(store.metadata['spl_url']).sale_refund)
     response_body = send_request(refund_url, body)
     handle_response(response_body)
   end
@@ -70,11 +70,11 @@ class UpdateSpartaStateJob < ActiveJob::Base # rubocop:disable Metrics/ClassLeng
     date_in_ms = date.to_i * 1000
     {
       ver: 4,
-      apiUser: store.private_metadata['spl_api_user'],
-      apiToken: store.private_metadata['spl_api_token'],
-      partnerCode: store.private_metadata['spl_partner_code'],
-      placeCode: store.private_metadata['spl_place_code'],
-      mode: store.private_metadata['spl_update_status_mode'],
+      apiUser: store.metadata['spl_api_user'],
+      apiToken: store.metadata['spl_api_token'],
+      partnerCode: store.metadata['spl_partner_code'],
+      placeCode: store.metadata['spl_place_code'],
+      mode: store.metadata['spl_update_status_mode'],
       pending: false,
       date: date_in_ms,
       no: order_token,
@@ -90,13 +90,13 @@ class UpdateSpartaStateJob < ActiveJob::Base # rubocop:disable Metrics/ClassLeng
     date_in_ms = DateTime.current.to_i * 1000
     {
       ver: 3,
-      apiUser: store.private_metadata['spl_api_user'],
-      apiToken: store.private_metadata['spl_api_token'],
-      partnerCode: store.private_metadata['spl_partner_code'],
-      placeCode: store.private_metadata['spl_place_code'],
+      apiUser: store.metadata['spl_api_user'],
+      apiToken: store.metadata['spl_api_token'],
+      partnerCode: store.metadata['spl_partner_code'],
+      placeCode: store.metadata['spl_place_code'],
       requestDate: date_in_ms,
       no: order_token,
-      prgCode: store.private_metadata['spl_prg_code'],
+      prgCode: store.metadata['spl_prg_code'],
       orderNo: order_token,
       signature: generate_signature('', store, date_in_ms)
     }
@@ -107,14 +107,14 @@ class UpdateSpartaStateJob < ActiveJob::Base # rubocop:disable Metrics/ClassLeng
     new_number = SecureRandom.uuid
     {
       ver: 4,
-      prgCode: store.private_metadata['spl_prg_code'],
-      apiUser: store.private_metadata['spl_api_user'],
-      apiToken: store.private_metadata['spl_api_token'],
-      mode: store.private_metadata['spl_refund_mode'],
-      partnerCode: store.private_metadata['spl_partner_code'],
-      placeCode: store.private_metadata['spl_place_code'],
-      relPartnerCode: store.private_metadata['spl_partner_code'],
-      relPlaceCode: store.private_metadata['spl_place_code'],
+      prgCode: store.metadata['spl_prg_code'],
+      apiUser: store.metadata['spl_api_user'],
+      apiToken: store.metadata['spl_api_token'],
+      mode: store.metadata['spl_refund_mode'],
+      partnerCode: store.metadata['spl_partner_code'],
+      placeCode: store.metadata['spl_place_code'],
+      relPartnerCode: store.metadata['spl_partner_code'],
+      relPlaceCode: store.metadata['spl_place_code'],
       relDate: date_in_ms,
       relNo: order_token,
       date: date_in_ms,
@@ -127,10 +127,10 @@ class UpdateSpartaStateJob < ActiveJob::Base # rubocop:disable Metrics/ClassLeng
   end
 
   def generate_signature(order_number, store, date = '', card_number = '', check_only = '', order_name = '') # rubocop:disable Metrics/ParameterLists
-    data = "#{store.private_metadata['spl_partner_code']}#{store.private_metadata['spl_place_code']}#{date}#{order_number}#{order_name}#{check_only}#{card_number}" # rubocop:disable Layout/LineLength
+    data = "#{store.metadata['spl_partner_code']}#{store.metadata['spl_place_code']}#{date}#{order_number}#{order_name}#{check_only}#{card_number}" # rubocop:disable Layout/LineLength
     Rails.logger.debug data.inspect
     signature_base = Digest::SHA256.hexdigest(data)
-    Digest::SHA256.hexdigest(signature_base + store.private_metadata['spl_pos_key'])
+    Digest::SHA256.hexdigest(signature_base + store.metadata['spl_pos_key'])
   end
 
   def handle_response(response_body)

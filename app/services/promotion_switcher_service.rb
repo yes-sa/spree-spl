@@ -103,7 +103,7 @@ class PromotionSwitcherService
 
   # Falls back to order.token when no custom tx number is set (legacy-compatible).
   def spl_transaction_no(order)
-    order.private_metadata['spl_tx_no'].presence || order.token
+    order.metadata['spl_tx_no'].presence || order.token
   end
 
   def spl_retriable_error?(error)

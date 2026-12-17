@@ -8,7 +8,7 @@ module Spl
   class RecalculateOrderService
     FINGERPRINT_KEY = 'spl_basket_fingerprint'
 
-    def initialize(order, user: order&.user, store: order&.store, force: false)
+    def initialize(order, user: order&.customer, store: order&.store, force: false)
       @order = order
       @user = user
       @store = store
@@ -30,9 +30,9 @@ module Spl
     end
 
     def self.bump_coupon_version!(order)
-      metadata = (order.private_metadata || {}).stringify_keys
+      metadata = (order.metadata || {}).stringify_keys
       version = metadata['spl_coupon_version'].to_i + 1
-      order.update!(private_metadata: metadata.merge('spl_coupon_version' => version))
+      order.update!(metadata: metadata.merge('spl_coupon_version' => version))
     end
 
     private
@@ -49,7 +49,7 @@ module Spl
       fingerprint_parts = [
         line_item_fingerprint_parts,
         card_state_fingerprint_part,
-        @order.private_metadata['spl_coupon_version']
+        @order.metadata['spl_coupon_version']
       ]
       fingerprint_parts << ManualCoupons.for_order(@order) if ::Spree::Spl.config.manual_discount_codes?
       fingerprint_parts << ShippingBasketLine.amount_for(@order) if ShippingBasketLine.enabled?
@@ -71,12 +71,12 @@ module Spl
     end
 
     def stored_fingerprint
-      @order.private_metadata[FINGERPRINT_KEY]
+      @order.metadata[FINGERPRINT_KEY]
     end
 
     def store_fingerprint(fingerprint)
-      metadata = (@order.private_metadata || {}).stringify_keys.merge(FINGERPRINT_KEY => fingerprint)
-      @order.update!(private_metadata: metadata)
+      metadata = (@order.metadata || {}).stringify_keys.merge(FINGERPRINT_KEY => fingerprint)
+      @order.update!(metadata: metadata)
     end
 
     def clear_coupons_cache
@@ -89,10 +89,10 @@ module Spl
     end
 
     def bump_transaction_number!
-      metadata = (@order.private_metadata || {}).stringify_keys
+      metadata = (@order.metadata || {}).stringify_keys
       attempt = metadata['spl_tx_attempt'].to_i + 1
       @order.update!(
-        private_metadata: metadata.merge(
+        metadata: metadata.merge(
           'spl_tx_attempt' => attempt,
           'spl_tx_no' => "#{@order.token}-#{attempt}"
         )
