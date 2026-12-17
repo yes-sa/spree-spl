@@ -132,6 +132,14 @@ koszyka bez JWT czyści członkostwo.
   a referencja to `row.promotion.metadata[:trade_agreement_number]`.
 * `shipments_payload`: koszt dostawy minus wiersze `Spree::Discount` dostawy (SPL i kredyt), jak
   dziś `shipment.adjustments` bez podatku.
+* **Promocje na zamówienie (D9).** W 5.x promocja „na zamówienie” była jednym adjustmentem
+  zamówienia i nie trafiała do payloadu pozycji (`item_adjustments_payload` brał tylko adjustmenty
+  pozycji). W 6.x Spree rozkłada ją na wiersze `Discount promotion` pozycji. Żeby payload był
+  bajt w bajt, host musi pomijać w payloadzie pozycji wiersze promocji, których akcja jest
+  zamówieniowa (`row.promotion_action` typu `CreateAdjustment`, a nie `CreateItemAdjustments`),
+  Te same wiersze trzeba też pominąć w `item_amount` (`item.adjustment_total / quantity` → suma
+  rabatów pozycji bez promocji zamówieniowych). W `order_adjustment_total` mają zostać, bo dziś
+  `order.adjustment_total` zawierał adjustment zamówienia.
 
 ### Pozostałe miejsca
 
@@ -189,16 +197,61 @@ formularz w panelu. Do tego czasu klucze ustawia się w konsoli albo przez Admin
   `spl_tx_no`/`spl_tx_attempt` i wynik ostatniej sprzedaży. Wtyczka zastąpi też
   `spree/admin/orders/_promotions.html.erb` w części SPL. Admin API zamówienia ma już pole
   `spl_discounts`.
-* Uwaga: Admin API Spree pozwala edytować i usuwać wiersze `Discount manual`, a więc także SPL.
-  Dziś adjustmentów SPL nie dało się edytować w panelu. Wtyczka powinna ukrywać dla nich akcje.
+* Wiersze SPL są tylko do odczytu, jak dziś w panelu (decyzja właściciela). Gem odrzuca w Admin
+  API każdą zmianę i usunięcie wiersza SPL: odpowiedź 422, koperta błędu Spree 6 z
+  `error.code = "spl_discount_not_editable"`. Dotyczy to `PATCH/DELETE
+  /orders/:id/discounts/:id`, `DELETE /orders/:id/items/:id` (pozycja z rabatem SPL),
+  `POST /orders/:id/order_changes` (`remove_discount`/`update_discount`) i każdej innej akcji Admin
+  API, która próbowałaby zmienić wiersz SPL przez model. Wtyczka panelu powinna ukrywać przy nich
+  akcje „edytuj/usuń”, ale nie musi niczego blokować sama. Szczegóły: `docs/SPREE6.md` §8.1.
 
-## 8. Zachowania do potwierdzenia przez właściciela
+## 8. Decyzje właściciela (rozstrzygnięte)
 
-1. Promocja „na zamówienie” jest w 6.x liczona od kwoty po rabacie SPL, a dziś od `item_total`.
-   Różnica wychodzi tylko przy jednoczesnym rabacie SPL i promocji zamówienia (`docs/SPREE6.md` §2.2).
-2. Finalna sprzedaż (`checkOnly: false`) leci tuż przed `POST /carts/:id/complete`. Jeżeli Sparta
-   zmieni wtedy rabat, a Next.js wysyła `expected_total`, Spree odrzuci złożenie zamówienia
-   (dryf sumy). Next.js powinien wtedy pobrać koszyk ponownie i pokazać nową sumę. Dziś kasa
-   Rails po prostu pokazywała nową sumę.
-3. W trybie `:force` wycena SPL może iść wewnątrz blokady wiersza koszyka (`with_order_lock`)
-   przy akcjach Store API. To świadomy kompromis: dziś wywołanie HTTP też szło w trakcie żądania.
+1. **Promocja „na zamówienie” liczy się od `item_total` sprzed rabatu SPL**, jak w 3.2.0. Gem robi
+   to sam (`order_promotions_ignore_spl = true`, domyślnie). Host nie musi nic zmieniać.
+   Konsekwencja dla TETA: patrz §4 `SendOrderJob`, ostatni punkt.
+2. **Wiersze SPL tylko do odczytu w Admin API** — §7.
+3. **`expected_total` / finalna sprzedaż** — zostaje jak w projekcie. Co musi zrobić kasa Next.js,
+   opisuje §9.
+4. W trybie `:force` wycena SPL może iść wewnątrz blokady wiersza koszyka (`with_order_lock`)
+   przy akcjach Store API. To świadomy kompromis (R-SPL): dziś wywołanie HTTP też szło w trakcie
+   żądania.
+
+## 9. Kasa Next.js — suma po finalnej sprzedaży Sparty (do wdrożenia przez zespół storefrontu)
+
+Tło: gem rejestruje w Sparcie sprzedaż końcową (`checkOnly: false`) w `before_action` akcji
+`POST /api/v3/store/carts/:id/complete`, tuż przed workflow `Carts::Complete`. Sparta zwykle
+zwraca te same rabaty co przy ostatnim sprawdzeniu (`checkOnly: true` przy pobraniu koszyka).
+Jeżeli jednak w międzyczasie zmieni się stan Klubu (kupon zużyty na innym kanale, wygasła karta,
+zmiana umowy), wiersze SPL i suma koszyka zmienią się w chwili składania zamówienia. Dziś kasa
+Rails po prostu renderowała stronę z nową sumą. Next.js musi zrobić to samo:
+
+1. **Przed pokazaniem podsumowania i przed utworzeniem płatności / sesji płatności** wykonaj
+   `GET /api/v3/store/carts/:id`. Gem przelicza w nim SPL (`checkOnly: true`). Pokazuj i
+   przekazuj do płatności `total` z tej odpowiedzi, nie z pamięci podręcznej klienta.
+2. **`POST /carts/:id/complete` bez `expected_total`** (tak woła je dziś Spree Store API; gem
+   tego nie zmienia). Jeżeli w przyszłości SDK zacznie wysyłać `expected_total`, obsłuż błąd jak
+   w punkcie 3.
+3. **Obsługa błędu złożenia zamówienia.** Odpowiedź 422 ma kopertę
+   `{ "error": { "code": "cart_cannot_complete", "message": …, "details": { "code": "cart_changed",
+   "current_total": "…" } } }` (dryf sumy albo nieaktualne stawki dostawy) albo inny kod błędu
+   płatności (np. `payment_returned`, brak pokrycia sumy). W każdym z tych przypadków:
+   a) pobierz koszyk ponownie (`GET /carts/:id`);
+   b) pokaż klientowi nową sumę i listę `spl_discounts` z komunikatem „Rabat Klubu się zmienił,
+      sprawdź sumę” (tekst do ustalenia z biznesem);
+   c) jeżeli płatność albo sesja płatności była już utworzona na starą kwotę, utwórz ją ponownie
+      na nową sumę i dopiero wtedy pozwól ponowić „Zamawiam”.
+4. **Sukces złożenia zamówienia.** Odpowiedź `complete` zwraca zamówienie. Stronę
+   potwierdzenia, maile po stronie frontu i przekierowanie do PayU buduj z `total` i
+   `spl_discounts` **z tej odpowiedzi**, nie z koszyka sprzed kliknięcia. Gdy `order.total` różni
+   się od sumy pokazanej w kroku 1, pokaż nową sumę z tym samym komunikatem co w 3b. PayU
+   rejestruje zamówienie w `Gateway::Payu#authorize` już na sumę po finalnej sprzedaży, więc
+   klient zapłaci kwotę zgodną z zamówieniem.
+5. **Zawsze przez `complete`.** Sprzedaż końcowa w Sparcie rejestruje się tylko w akcji Store API
+   `complete`. Spree 6 umie też złożyć zamówienie z webhooka płatności
+   (`Spree::Payments::HandleWebhook` → `carts_complete_workflow`) bez wywołania `complete`
+   (przepływ „sesja płatności rozliczona przed kliknięciem”). Kasa Verony nie może używać tego
+   przepływu dla koszyków z kartą Klubu. W przeciwnym razie transakcja w Sparcie zostanie
+   `pending`, a `UpdateSpartaStateJob` ('D') jej nie znajdzie. Zgodnie z `spree_payu` (R1)
+   rejestracja PayU idzie w `authorize` podczas `complete`, więc domyślny przepływ jest poprawny.
+   Patrz TODO w `docs/SPREE6.md` §6.1.

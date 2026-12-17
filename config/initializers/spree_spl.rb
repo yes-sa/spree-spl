@@ -16,3 +16,16 @@ Rails.application.config.to_prepare do
   prepend_once.call(Spree::Api::V3::CartResolvable, Spl::Api::CartRepricing)
   prepend_once.call(Spree::Api::V3::Store::CartsController, Spl::Api::CartCompletion)
 end
+
+# SPL rows are read-only for staff in the Admin API (Spl::DiscountGuard).
+Rails.application.config.to_prepare do
+  Spree::Discount.include(Spl::DiscountGuard::ReadOnly) unless Spree::Discount.include?(Spl::DiscountGuard::ReadOnly)
+
+  # Admin API has two parallel anchors (BaseController, ResourceController).
+  [Spree::Api::V3::Admin::BaseController, Spree::Api::V3::Admin::ResourceController].each do |anchor|
+    anchor.include(Spl::DiscountGuard::AdminRequest) unless anchor.include?(Spl::DiscountGuard::AdminRequest)
+  end
+
+  discounts_endpoint = Spree::Api::V3::Admin::Orders::DiscountsController
+  discounts_endpoint.prepend(Spl::DiscountGuard::DiscountsEndpoint) unless discounts_endpoint.ancestors.include?(Spl::DiscountGuard::DiscountsEndpoint)
+end

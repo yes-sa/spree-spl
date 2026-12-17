@@ -2,6 +2,9 @@ pl:
   order:
     loyalty_card_missing: Do zamówienia nie przypisano karty lojalnościowej
   spl:
+    discounts:
+      errors:
+        read_only: "Rabaty Klubu (SPL) pochodzą ze Sparty i nie można ich zmieniać."
     discount_codes:
       errors:
         blank: "Kod nie istnieje. Upewnij się, że jest poprawny, lub kontynuuj zakupy bez kodu."

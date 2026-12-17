@@ -17,6 +17,7 @@ module Spree
                     :count_spl_in_discount_total,
                     :discount_total_external_sources,
                     :suppress_promotion_scopes,
+                    :order_promotions_ignore_spl,
                     :store_api_reprice,
                     :store_api_reprice_guard
 
@@ -45,6 +46,9 @@ module Spree
         # Promotion scopes the promotion adjuster leaves out while SPL rows sit on
         # line items (Spree 5 removed every other line-item adjustment).
         @suppress_promotion_scopes = [:line_item]
+        # Order-level promotions computed and shared on the line amounts before
+        # SPL, as Spree 5 did (one order adjustment from item_total).
+        @order_promotions_ignore_spl = true
         # Store API cart responses reprice against Sparta first:
         # :force (always ask Sparta), :fingerprint (only when the basket changed), :off.
         @store_api_reprice = :force

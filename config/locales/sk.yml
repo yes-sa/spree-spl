@@ -2,6 +2,9 @@ sk:
   order:
     loyalty_card_missing: K objednávke nie je priradená žiadna vernostná karta
   spl:
+    discounts:
+      errors:
+        read_only: "Club (SPL) discounts come from Sparta and cannot be changed."
     discount_codes:
       errors:
         blank: "The code does not exist. Make sure it is correct, or continue shopping without a code."

@@ -37,7 +37,9 @@ field of the cart and order serializers.
 
 Configuration (`Spree::Spl.configure`): the 3.x flags are unchanged; new in 4.x:
 `store_api_reprice` (`:force` / `:fingerprint` / `:off`), `store_api_reprice_guard`,
-`count_spl_in_discount_total`, `discount_total_external_sources`, `suppress_promotion_scopes`.
+`count_spl_in_discount_total`, `discount_total_external_sources`, `suppress_promotion_scopes`,
+`order_promotions_ignore_spl` (order-level promotions computed from the pre-SPL item total, as in 3.x;
+default `true`). SPL discount rows are read-only in the Admin API (422 `spl_discount_not_editable`).
 
 Upgrading data from 3.x: run Spree's `spree:migrate_adjustments_to_typed_rows`, then
 `bin/rails spl:tag_legacy_discounts` (and `spl:backfill_metafields` for pre-metafield data).

@@ -86,11 +86,30 @@ pustą listę akcji dla zakresów z `Spree::Spl.config.suppress_promotion_scopes
 sam usuwa wtedy swoje wiersze z pozycji (cleanup), a wraca do nich, gdy SPL zniknie — tak jak
 dziś promocje wracały przy kolejnej aktywacji.
 
-Uwaga do zakresu `:order`: w 6.1 promocja „na zamówienie” jest rozdzielana na pozycje; dziś był
-to jeden adjustment na zamówieniu, który SPL zostawiał. Domyślnie zostawiamy go także w 6.1
-(zakres `:order` nie jest tłumiony). Kolejność: promocja liczona po rabacie SPL (Spree odejmuje
-wiersze `manual` od bazy), dziś była liczona od `item_total` — różnica tylko przy
-jednoczesnym rabacie SPL i promocji zamówienia; do potwierdzenia przez właściciela (TODO w raporcie).
+Zakres `:order`: w 6.1 promocja „na zamówienie” jest rozdzielana na pozycje; dziś był to jeden
+adjustment na zamówieniu, który SPL zostawiał. Zostawiamy go także w 6.1 (zakres `:order` nie
+jest tłumiony).
+
+**Baza promocji zamówienia = `item_total` sprzed rabatu SPL (decyzja właściciela, parytet z
+3.2.0).** Spree 6.1 liczy promocję zamówienia od `discountable_base` pozycji, czyli od kwoty
+pozycji po wierszach `manual` (także SPL). W 3.2.0 `CreateAdjustment#compute_amount` liczył od
+`item_total` (plus dostawa), bez odejmowania SPL. `Spl::PromotionAdjusterDecorator` na czas
+`order_level_candidates` i `apply_order_level_discount` dodaje wiersze SPL z powrotem do bazy
+pozycji (`discountable_base`). Dzięki temu:
+
+* kwota promocji procentowej i kwotowej jest identyczna jak w 3.2.0 dla tego samego koszyka;
+* górny limit („nie więcej niż wartość pozycji”) liczy się od kwoty pozycji przed SPL, jak dziś;
+* podział na pozycje idzie proporcjonalnie do kwot pozycji przed SPL.
+
+Przełącznik: `Spree::Spl.config.order_promotions_ignore_spl` (domyślnie `true`; `false` = baza
+Spree 6 po SPL). Specy: `spec/models/spl/order_promotion_base_spec.rb` porównują kwoty z wzorem
+5.x (`-min(item_total + ship_total, compute(order))`) dla koszyka z rabatami SPL oraz promocją
+10% i 20 zł.
+
+Przypadek brzegowy: gdy SPL + udział promocji zamówienia przekroczą kwotę pozycji, wartość
+pozycji netto może zejść poniżej zera. Suma koszyka jest wtedy taka sama jak w 3.2.0 (5.x
+dopuszczało to samo: adjustment zamówienia nie znał rabatów pozycji). Promocje na dostawę
+(`apply_fulfillment_discounts`) zostają bez zmian.
 
 ### 2.3 Odrzucone alternatywy
 
@@ -166,8 +185,34 @@ nic nie zmieni rabatu SPL po złożeniu — tak jak dziś po `complete`.
     tak jak dziś w `PromotionSwitcherService` (usuwa rabaty SPL przy błędzie).
 * Po zapisie wierszy serwisy wołają `recalculate_totals!` właściciela (koszyk albo zamówienie)
   zamiast dawnego `Spree::Dependencies.cart_recalculate_service`.
+* Sprzedaż końcowa (`checkOnly: false`, `PromotionSwitcherService.new(cart, false)`) biegnie w
+  `Spl::Api::CartCompletion` (`before_action` akcji Store API `POST /carts/:id/complete`), poza
+  blokadą i transakcją workflow `Carts::Complete`. Workflow przelicza potem sumy w blokadzie
+  (`recalculate_in_lock`), więc zamówienie dostaje sumę po sprzedaży końcowej. Store API nie
+  przekazuje `expected_total`, więc zmiana rabatu nie blokuje zamówienia. Klient musi jednak
+  zobaczyć nową sumę; zachowanie kasy Next.js opisuje `docs/SPREE6-HOST.md` §9.
 * Nie używamy `carts.recalculate.after_recalculate`: biegnie w transakcjach (`add_item`,
   `upsert_items`), a wywołanie HTTP w transakcji jest zabronione wzorcem Spree 6.
+
+### 6.1 TODO: złożenie zamówienia z pominięciem Store API `complete`
+
+Spree 6.1.1 woła `carts_complete_workflow` także z `Spree::Payments::HandleWebhook#complete_owner`
+(sesja płatności rozliczona webhookiem, zanim klient kliknie „Zamawiam”), z
+`Spree::Orders::FinalizeStaleDraftsJob` (dokończenie przerwanego FINALIZE) i z `Spree::Order`
+(ścieżka admin/B2B). `before_action` gemu działa tylko w akcji Store API `complete`.
+
+* `FinalizeStaleDraftsJob`: bez ryzyka. Zamówienie robocze powstaje dopiero po `before_action`,
+  więc sprzedaż końcowa już się odbyła.
+* Webhook PayU w obecnym porcie `spree_payu` (R1): rejestracja w PayU idzie w `authorize` w trakcie
+  `complete`, więc webhook trafia na złożone już zamówienie (`order.completed?`) i nie składa go
+  ponownie. Bez ryzyka.
+* **Ryzyko:** przepływ „sesja płatności rozliczona przed `complete`” (webhook składa koszyk sam).
+  Sprzedaż końcowa nie poleci, transakcja w Sparcie zostanie `pending`, a `UpdateSpartaStateJob`
+  'D' dostanie `ORDER_NOT_FOUND` (pomijany, jak dziś). Kasa Verony nie może używać tego przepływu
+  (`docs/SPREE6-HOST.md` §9 pkt 5). Pełne pokrycie wymaga hooka `Carts::Complete`
+  (`validate`/`before_finalize`). Ten jednak biegnie w blokadzie albo po płatności, a wywołanie
+  HTTP do Sparty, które może zmienić sumę po pobraniu pieniędzy, łamie D3/D4. Do decyzji przy
+  wdrażaniu kasy Next.js (04-gemy 3.4 i 3.10, 03-backend H4).
 
 ## 7. Kupony i kody
 
@@ -205,6 +250,43 @@ zamówienia w Admin API (`cart_serializer`, `order_serializer`, `admin_order_ser
 ### Admin API (`/api/v3/admin`)
 
 | `GET /orders/:order_id/spl` | podgląd: karta, rabaty SPL, kody, numer transakcji, wynik sprzedaży | klucz sekretny / admin |
+
+### 8.1 Wiersze SPL tylko do odczytu w Admin API (decyzja właściciela)
+
+Dziś panel nie pozwalał edytować ani usuwać adjustmentów SPL. W Spree 6 Admin API pozwala zmieniać
+każdy wiersz `Discount manual`, więc gem blokuje to dla wierszy SPL (`Spl::DiscountGuard`,
+`app/models/spl/discount_guard.rb`):
+
+* `Spl::DiscountGuard::AdminRequest` (`around_action` w `Spree::Api::V3::Admin::BaseController` i
+  `Spree::Api::V3::Admin::ResourceController`; to dwie niezależne gałęzie dziedziczenia) włącza
+  strażnika na czas żądania Admin API.
+* `Spl::DiscountGuard::ReadOnly` (`before_update`, `before_destroy` w `Spree::Discount`) rzuca
+  `ReadOnlyError`, gdy strażnik jest włączony, a wiersz w bazie jest SPL
+  (`kind = manual` i `metadata.external_source_type` z `discount_total_external_sources`).
+  Kontroler zamienia to na 422 w kopercie błędu Spree 6: `error.code = "spl_discount_not_editable"`,
+  `error.message` z `spl.discounts.errors.read_only` (en/pl/cs/sk). Transakcja żądania jest
+  wycofywana, więc zamówienie zostaje bez zmian.
+* `Spl::DiscountGuard::DiscountsEndpoint` (prepend do `Admin::Orders::DiscountsController`) odrzuca
+  `PATCH`/`DELETE` wiersza SPL od razu, przed `order_change_apply_service`.
+
+Objęte ścieżki (specy `spec/requests/admin/spl_discounts_read_only_spec.rb`):
+
+| Ścieżka | Wynik |
+|---|---|
+| `PATCH /orders/:id/discounts/:discount_id` (SPL) | 422, wiersz bez zmian |
+| `DELETE /orders/:id/discounts/:discount_id` (SPL) | 422, wiersz bez zmian |
+| `DELETE /orders/:id/discounts/:id` (inny wiersz `manual`) | 204 — bez zmian względem Spree |
+| `DELETE /orders/:id/items/:id` (pozycja z wierszem SPL) | 422, pozycja i wiersz zostają |
+| `DELETE /orders/:id/items/:id` (pozycja bez SPL) | 204 |
+| `PATCH /orders/:id/items/:id` (ilość) | 200; wiersz SPL bez zmian (Spree nie dotyka wierszy `manual` przy zmianie ilości) |
+| `POST /orders/:id/order_changes` (`remove_discount` / `update_discount` na SPL, `confirm: true`) | 422 |
+| `PATCH /orders/:id/cancel` | 200; wiersz SPL zostaje, Sparta dostaje 'C' jak dziś |
+| `GET /orders/:id/discounts` | wiersze SPL widoczne |
+
+Poza Admin API (serwisy gemu, joby, konsola, migracje danych) wiersze SPL zmienia się normalnie.
+Ograniczenie: zapisy z pominięciem callbacków (`update_columns`, `delete_all`, SQL) nie są
+blokowane. Admin API Spree 6.1.1 takich nie używa dla `Spree::Discount`; przy aktualizacji Spree
+trzeba to sprawdzić ponownie.
 
 Panel: **TODO** wtyczka `spree_dashboard` (TypeScript) pokazująca ten endpoint na karcie
 zamówienia i pole reguły „Członek klubu” (reguła `user_from_club` pojawia się sama w edytorze
