@@ -127,8 +127,8 @@ module Spree
                 user.reload
                 ::Spl::CustomerData.clear_cache(user)
                 render json: loyalty_state
-              rescue StandardError => connect_error
-                Rails.logger.error("[SPL] Auto-connect after PERSON_EXISTS failed: #{connect_error.class}: #{connect_error.message}")
+              rescue StandardError => e
+                Rails.logger.error("[SPL] Auto-connect after PERSON_EXISTS failed: #{e.class}: #{e.message}")
                 phone = ::PhoneParserService.new(user.phone)
                 begin
                   ::Spl::SendOtpService.new(DateTime.current, phone.country_code, phone.national_number, current_store).call

@@ -13,7 +13,7 @@ module Spl
           card_number: ::Spl::Metafields.card_number(cart),
           card_active: ::Spl::Metafields.card_active(cart),
           discounts: discounts(cart, params: params),
-          discount_total: ::Spl::Discounts.for_owner(cart).sum(:amount).to_s,
+          discount_total: format('%.2f', ::Spl::Discounts.for_owner(cart).sum(:amount)),
           manual_discount_codes: ::Spl::ManualCoupons.for_order(cart),
           last_sale_coupons: ::Spl::ManualCoupons.last_sale_results(cart)
         }

@@ -8,10 +8,10 @@ module Spl
     class DiscountSerializer < ::Spree::Api::V3::BaseSerializer
       typelize label: :string,
                external_source_type: :string,
-               external_name: [:string, nullable: true],
-               trade_agreement_number: [:string, nullable: true],
-               line_item_id: [:string, nullable: true],
-               fulfillment_id: [:string, nullable: true],
+               external_name: [:string, { nullable: true }],
+               trade_agreement_number: [:string, { nullable: true }],
+               line_item_id: [:string, { nullable: true }],
+               fulfillment_id: [:string, { nullable: true }],
                eligible: :boolean
 
       attributes :label

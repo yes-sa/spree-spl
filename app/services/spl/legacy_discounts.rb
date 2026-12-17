@@ -44,10 +44,10 @@ module Spl
         next stats[:unmatched] += 1 unless discount
 
         discount.update_columns(metadata: discount.metadata.to_h.merge( # rubocop:disable Rails/SkipsModelValidations
-                                  'external_source_type' => Discounts::SOURCE_TYPE,
-                                  'external_name' => preferences['external_name'],
-                                  'trade_agreement_number' => preferences['trade_agreement_number']
-                                ))
+          'external_source_type' => Discounts::SOURCE_TYPE,
+          'external_name' => preferences['external_name'],
+          'trade_agreement_number' => preferences['trade_agreement_number']
+        ))
         order_ids << row.order_id
         stats[:tagged] += 1
       end

@@ -61,10 +61,13 @@ module Spl
     end
 
     def add_loyalty_tokens_to_user(access_token, refresh_token)
-      @user.metadata ||= {} if @user.metadata.blank?
-      @user.update!(metadata: @user.metadata.merge(
-        spl_access_token: access_token,
-        spl_refresh_token: refresh_token
+      # String keys: Spree 6 customer metadata is a plain Hash (Spree 5 user
+      # private_metadata read indifferently), and the token is read back by
+      # string key in the same request.
+      metadata = (@user.metadata || {}).to_h.stringify_keys
+      @user.update!(metadata: metadata.merge(
+        'spl_access_token' => access_token,
+        'spl_refresh_token' => refresh_token
       ))
     end
   end
