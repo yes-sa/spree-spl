@@ -1,14 +1,12 @@
 # frozen_string_literal: true
 
-require 'spree/spl/version'
-require 'spree/spl/engine'
-require 'spree/spl/configuration'
-
-require 'rails/all'
 require 'spree_core'
 require 'spree_api'
+require 'phonelib'
 
-require_relative 'spl/version'
+require 'spree/spl/version'
+require 'spree/spl/configuration'
+require 'spree/spl/engine'
 
 module Spree
   module Spl
