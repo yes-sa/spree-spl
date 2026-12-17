@@ -115,7 +115,7 @@ module Spree
             # PERSON_MOBILE_ALREADY_EXISTS / PERSON_EMAIL_ALREADY_EXISTS: log in
             # with the code the customer typed and attach the existing card;
             # when that code is spent, send a fresh SMS (Spree 5 behaviour).
-            def handle_register_error(error) # rubocop:disable Metrics/MethodLength
+            def handle_register_error(error)
               user = current_user
               parsed = ::Spl::ErrorPayloadParser.parse(error.message) || {}
               error_code = parsed.is_a?(Hash) ? parsed['errorCode'] : nil

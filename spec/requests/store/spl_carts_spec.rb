@@ -29,7 +29,7 @@ RSpec.describe 'Store API: SPL on carts', type: :request do
         'label' => 'Club discount', 'external_source_type' => 'SPL', 'external_name' => 'UH1. Club discount',
         'trade_agreement_number' => 'UH1', 'eligible' => true, 'amount' => '-1.00'
       )
-      expect(json_response['spl_discounts'].map { |row| row['line_item_id'] })
+      expect(json_response['spl_discounts'].pluck('line_item_id'))
         .to match_array(cart.line_items.map(&:prefixed_id))
       expect(cart.reload.discount_total).to eq(-2)
     end
@@ -255,7 +255,7 @@ RSpec.describe 'Store API: SPL on carts', type: :request do
       post "/api/v3/store/carts/#{cart.prefixed_id}/complete", headers: headers, as: :json
 
       expect(response).to have_http_status(:ok), response.body
-      expect(sparta_sales.map { |sale| sale['checkOnly'] }).to include(false)
+      expect(sparta_sales.pluck('checkOnly')).to include(false)
 
       order = Spree::Order.find_by!(token: cart.token)
       rows = Spl::Discounts.for_owner(order)

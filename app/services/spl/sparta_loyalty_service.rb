@@ -39,7 +39,7 @@ module Spl
 
     private
 
-    def prepare_basket_body # rubocop:disable Metrics/MethodLength
+    def prepare_basket_body
       body = {
         ver: 4,
         apiUser: @store.metadata['spl_api_user'],

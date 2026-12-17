@@ -31,7 +31,7 @@ class UpdateSpartaStateJob < ActiveJob::Base # rubocop:disable Metrics/ClassLeng
 
   private
 
-  def send_request(url, body) # rubocop:disable Metrics/AbcSize
+  def send_request(url, body)
     uri = URI.parse(url)
     http = Net::HTTP.new(uri.host, uri.port)
     http.use_ssl = true
@@ -102,7 +102,7 @@ class UpdateSpartaStateJob < ActiveJob::Base # rubocop:disable Metrics/ClassLeng
     }
   end
 
-  def build_refund_body(order_token, basket, date, card_number, store) # rubocop:disable Metrics/MethodLength,Metrics/AbcSize
+  def build_refund_body(order_token, basket, date, card_number, store) # rubocop:disable Metrics/MethodLength
     date_in_ms = date.to_i * 1000
     new_number = SecureRandom.uuid
     {

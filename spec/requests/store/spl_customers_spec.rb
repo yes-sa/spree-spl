@@ -196,7 +196,7 @@ RSpec.describe 'Store API: SPL club account of the customer', type: :request do
       get "#{base}/loyalty/coupons", headers: headers, as: :json
 
       expect(response).to have_http_status(:ok)
-      expect(json_response['data'].map { |coupon| coupon['code'] }).to eq(['A'])
+      expect(json_response['data'].pluck('code')).to eq(['A'])
       expect(json_response['session_expired']).to be(false)
     end
 
@@ -250,7 +250,7 @@ RSpec.describe 'Store API: SPL club account of the customer', type: :request do
 
       get path, headers: headers, as: :json
 
-      expect(json_response['data'].map { |coupon| coupon['code'] }).to eq(['A'])
+      expect(json_response['data'].pluck('code')).to eq(['A'])
     end
   end
 end

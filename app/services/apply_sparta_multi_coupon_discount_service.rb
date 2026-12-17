@@ -176,14 +176,14 @@ class ApplySpartaMultiCouponDiscountService # rubocop:disable Metrics/ClassLengt
     end
   end
 
-  def remove_stale_shipment_adjustments(shipment, stale)
+  def remove_stale_shipment_adjustments(_shipment, stale)
     return if stale.empty?
 
     Spree::Discount.where(id: stale.map(&:id)).destroy_all
     recalculate
   end
 
-  def update_spl_shipment_adjustment(adjustment, discount, shipment)
+  def update_spl_shipment_adjustment(adjustment, discount, _shipment)
     return if adjustment.amount == discount[:amount] && adjustment.label == discount[:label]
 
     adjustment.update(amount: discount[:amount], label: discount[:label])

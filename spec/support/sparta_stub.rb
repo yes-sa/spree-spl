@@ -23,7 +23,7 @@ module SpartaStub
   end
 
   def sparta_sales
-    sparta_requests.select { |path, _| path == '/api/tx/sale' }.map(&:last)
+    sparta_requests.filter_map { |path, body| body if path == '/api/tx/sale' }
   end
 
   private
