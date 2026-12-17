@@ -619,6 +619,7 @@ PLATFORMS
   arm64-darwin
 
 DEPENDENCIES
+  brakeman
   pg
   propshaft
   rails-controller-testing

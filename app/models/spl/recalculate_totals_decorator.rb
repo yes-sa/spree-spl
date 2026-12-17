@@ -7,7 +7,8 @@ module Spl
   # Spree::Carts::RecalculateTotals (and so to Spree::Orders::RecalculateTotals)
   # to keep SPL rows in `discount_total` of line items, fulfillments and the
   # cart/order. `adjustment_total` and `total` already include every discount
-  # row in Spree 6. Switch off with `count_spl_in_discount_total = false`.
+  # row in Spree 6. Switch off with `count_spl_in_discount_total = false`; other
+  # manual sources (host credits) via `discount_total_external_sources`.
   module RecalculateTotalsDecorator
     private
 
@@ -32,8 +33,11 @@ module Spl
     end
 
     # @return [Hash{[String, Integer] => BigDecimal}] SPL amount per adjustable
+    #   (rows of every source in `discount_total_external_sources`)
     def spl_discount_sums
-      @spl_discount_sums ||= Spl::Discounts.for_owner(cart).each_with_object(Hash.new(BigDecimal(0))) do |row, sums|
+      sources = ::Spree::Spl.config.discount_total_external_sources
+      @spl_discount_sums ||= Spl::Discounts.with_external_sources(cart, sources)
+                                           .each_with_object(Hash.new(BigDecimal(0))) do |row, sums|
         key = row.line_item_id ? [::Spree::LineItem.name, row.line_item_id] : [::Spree::Fulfillment.name, row.fulfillment_id]
         sums[key] += row.amount
       end

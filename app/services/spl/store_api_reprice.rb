@@ -17,10 +17,13 @@ module Spl
       return if mode.nil? || mode == :off
       return unless cart.is_a?(::Spree::Cart) && cart.persisted? && !cart.completed?
 
-      guard = ::Spree::Spl.config.store_api_reprice_guard
-      return if guard && guard.call(cart, customer) == false
+      verdict = ::Spree::Spl.config.store_api_reprice_guard&.call(cart, customer)
+      return if verdict == false
 
-      ::Spl::RecalculateOrderService.new(cart, user: customer, store: store || cart.store, force: mode == :force).call
+      # :without_customer — reprice, but do not copy the customer's card onto
+      # the cart (Spree 5 host passed `user: nil` when the club session expired).
+      user = verdict == :without_customer ? nil : customer
+      ::Spl::RecalculateOrderService.new(cart, user: user, store: store || cart.store, force: mode == :force).call
     rescue StandardError => e
       ::Spree::Spl.report_error('SPL cart reprice failed', cart_id: cart&.id, error: "#{e.class}: #{e.message}")
       nil

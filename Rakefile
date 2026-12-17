@@ -21,6 +21,9 @@ task :test_app do
       encoding: unicode
       min_messages: warning
       pool: <%= ENV.fetch('DB_POOL', 10) %>
+      host: <%= ENV.fetch('DB_HOST', nil) %>
+      username: <%= ENV.fetch('DB_USERNAME', nil) %>
+      password: <%= ENV.fetch('DB_PASSWORD', nil) %>
     development:
       <<: *default
       database: spree6_spl_development

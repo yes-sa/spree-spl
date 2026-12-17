@@ -69,6 +69,9 @@ tylko wiersze `promotion`. Żeby zachować sumy:
   dostawy i koszyka/zamówienia. `adjustment_total` i `total` Spree już je zawiera (sumuje
   wszystkie wiersze `Discount`).
 * Flaga `Spree::Spl.config.count_spl_in_discount_total` (domyślnie `true`).
+* `Spree::Spl.config.discount_total_external_sources` (domyślnie `['SPL']`) — wartości
+  `metadata['external_source_type']` wierszy `manual` doliczanych tak samo; host dopisuje swój
+  kredyt darmowej dostawy (dziś jego adjuster dodawał go do `promo_total`).
 
 ### 2.2 Pierwszeństwo Klubu nad promocjami Spree
 
@@ -155,12 +158,14 @@ nic nie zmieni rabatu SPL po złożeniu — tak jak dziś po `complete`.
   * tryb `config.store_api_reprice` = `:force` (domyślnie; jak dzisiejsza kasa i koszyk hosta,
     które zawsze wołają z `force: true`), `:fingerprint` (wołaj Spartę tylko przy zmianie koszyka)
     albo `:off`;
-  * `config.store_api_reprice_guard` — opcjonalny `proc(cart, customer)`; zwraca `false`, by
-    pominąć (host przenosi tu `Verona::Spl::ClearOrderMembership` i warunek `verona_club?`).
+  * `config.store_api_reprice_guard` — opcjonalny `proc(cart, customer)`; `false` pomija wycenę,
+    `:without_customer` wycenia bez kopiowania karty klienta na koszyk (dziś host wołał
+    `RecalculateOrderService(user: nil)` po wygaśnięciu sesji Klubu); host przenosi tu
+    `Verona::Spl::ClearOrderMembership` i warunek `verona_club?` (`docs/SPREE6-HOST.md` §3).
   * Błędy Sparty są logowane i raportowane (`config.error_reporter`), koszyk zwracany bez SPL —
     tak jak dziś w `PromotionSwitcherService` (usuwa rabaty SPL przy błędzie).
-* Zapis wierszy wywołuje `Spree.cart_recalculate_totals_workflow` (zamiast dawnego
-  `Spree::Dependencies.cart_recalculate_service`).
+* Po zapisie wierszy serwisy wołają `recalculate_totals!` właściciela (koszyk albo zamówienie)
+  zamiast dawnego `Spree::Dependencies.cart_recalculate_service`.
 * Nie używamy `carts.recalculate.after_recalculate`: biegnie w transakcjach (`add_item`,
   `upsert_items`), a wywołanie HTTP w transakcji jest zabronione wzorcem Spree 6.
 
@@ -193,7 +198,8 @@ nic nie zmieni rabatu SPL po złożeniu — tak jak dziś po `complete`.
 | `DELETE /carts/:id/spl/discount_codes(/:code)` | `checkout#remove_discount_code` | j.w. |
 
 Pole `spl_discounts` (lista wierszy SPL: etykieta, kwota, `external_name`, `trade_agreement_number`,
-`line_item_id`/`fulfillment_id`) dodane do serializerów koszyka i zamówienia przez
+`line_item_id`/`fulfillment_id`) dodane do serializerów koszyka, zamówienia (Store API) i
+zamówienia w Admin API (`cart_serializer`, `order_serializer`, `admin_order_serializer`) przez
 `Spree.api.extension_fields` (bez podmiany serializerów).
 
 ### Admin API (`/api/v3/admin`)
@@ -216,7 +222,8 @@ totals_do_not_reconcile` (porównuje `discount_total` tylko z wierszami `promoti
    suma się zgadza.
 
 `rake spl:backfill_metafields` (stare klucze `spl_no_card`/`spl_card_active`/`accept_yc_terms`)
-czyta teraz `metadata` (Spree scalił do niej `public_metadata`).
+czyta teraz `metadata` (Spree scalił do niej `public_metadata`) i obejmuje klientów, zamówienia
+oraz koszyki.
 
 ## 10. Co zostaje bajt w bajt
 
@@ -224,4 +231,11 @@ czyta teraz `metadata` (Spree scalił do niej `public_metadata`).
 `Spl::UrlCreatorService` (ścieżki), wszystkie ciała żądań (`ver`, kolejność kluczy, podpisy
 SHA256), `UpdateSpartaStateJob` (find/sale/saleRefund, ignorowane `ORDER_NOT_FOUND`,
 `REQUEST_ALREADY_PROCESSED`). Zmienia się tylko źródło danych (`metadata` zamiast
-`private_metadata`, `customer` zamiast `user`). Specy przypinają ciała żądań (WebMock).
+`private_metadata`, `customer` zamiast `user`, cena wariantu do `notPromoted` z
+`variant.amount_in(waluta domyślnego sklepu)` zamiast usuniętego `Variant#price` — ta sama
+wartość co w 5.x bez `enable_legacy_default_price`). `spec/contracts/sparta_wire_contract_spec.rb`
+przypina dokładne ciała wszystkich żądań (WebMock, porównanie stringów JSON).
+
+Tokeny klienta zapisywane są z kluczami-stringami: `metadata` klienta w Spree 6 to zwykły
+`Hash` (w 5.x `private_metadata` czytane obojętnie na typ klucza), a token jest czytany
+w tym samym żądaniu.

@@ -15,6 +15,7 @@ module Spree
                     :shipping_basket_pos,
                     :shipping_amount_resolver,
                     :count_spl_in_discount_total,
+                    :discount_total_external_sources,
                     :suppress_promotion_scopes,
                     :store_api_reprice,
                     :store_api_reprice_guard
@@ -37,13 +38,19 @@ module Spree
         # Spree 6 (docs/SPREE6.md):
         # SPL rows count in `discount_total` like they counted in Spree 5 `promo_total`.
         @count_spl_in_discount_total = true
+        # `metadata['external_source_type']` values of manual Discount rows counted
+        # that way. A host adds its own sources (Spree 5: its own adjuster added
+        # e.g. the free-delivery credit to promo_total).
+        @discount_total_external_sources = ['SPL'] # Spl::Discounts::SOURCE_TYPE (not autoloaded here)
         # Promotion scopes the promotion adjuster leaves out while SPL rows sit on
         # line items (Spree 5 removed every other line-item adjustment).
         @suppress_promotion_scopes = [:line_item]
         # Store API cart responses reprice against Sparta first:
         # :force (always ask Sparta), :fingerprint (only when the basket changed), :off.
         @store_api_reprice = :force
-        # Optional proc(cart, customer) -> false to skip repricing (host-specific membership rules).
+        # Optional proc(cart, customer) for host membership rules: false skips
+        # repricing, :without_customer reprices without syncing the customer's
+        # card onto the cart, anything else reprices normally.
         @store_api_reprice_guard = nil
       end
 

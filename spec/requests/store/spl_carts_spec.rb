@@ -78,6 +78,45 @@ RSpec.describe 'Store API: SPL on carts', type: :request do
       end
     end
 
+    context 'when the host guard asks to reprice without the customer' do
+      let(:customer) { create(:user) }
+      let(:cart) { create(:cart_with_line_items, store: store, customer: customer) }
+      let(:headers) do
+        api_key_headers.merge('Authorization' => "Bearer #{Spree::Api::V3::TestingSupport.generate_jwt(customer)}")
+      end
+
+      around do |example|
+        with_spl_config(store_api_reprice_guard: ->(_cart, _customer) { :without_customer }) { example.run }
+      end
+
+      it "does not copy the customer's card onto the cart" do
+        Spl::Metafields.set_card_number(customer, '5100000000009')
+        Spl::Metafields.set_card_active(customer, true)
+
+        get_cart
+
+        expect(sparta_sales.first['cardNo']).to eq('5100000000001')
+        expect(Spl::Metafields.card_number(cart)).to eq('5100000000001')
+      end
+    end
+
+    context 'when the customer has a club card' do
+      let(:customer) { create(:user) }
+      let(:cart) { create(:cart_with_line_items, store: store, customer: customer) }
+      let(:headers) do
+        api_key_headers.merge('Authorization' => "Bearer #{Spree::Api::V3::TestingSupport.generate_jwt(customer)}")
+      end
+
+      it 'copies the card onto the cart before asking Sparta' do
+        Spl::Metafields.set_card_number(customer, '5100000000009')
+        Spl::Metafields.set_card_active(customer, true)
+
+        get_cart
+
+        expect(sparta_sales.first['cardNo']).to eq('5100000000009')
+      end
+    end
+
     context 'when Sparta fails' do
       before { stub_sparta(error_code: 'SOMETHING_WRONG') }
 

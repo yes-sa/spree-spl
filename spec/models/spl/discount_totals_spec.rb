@@ -49,6 +49,21 @@ RSpec.describe 'SPL discount rows in Spree 6 totals' do
       expect(cart.adjustment_total).to eq(-15)
     end
 
+    context 'with a host source added to discount_total_external_sources' do
+      around do |example|
+        with_spl_config(discount_total_external_sources: %w[SPL VERONA_FREE_SHIPPING]) { example.run }
+      end
+
+      it 'counts those manual rows too' do
+        create(:discount, line_item: other_line_item, cart: cart, order: nil, kind: 'manual', amount: -2, label: 'Credit',
+                          metadata: { 'external_source_type' => 'VERONA_FREE_SHIPPING' })
+        cart.recalculate_totals!
+
+        expect(cart.reload.discount_total).to eq(-12)
+        expect(other_line_item.reload.discount_total).to eq(-2)
+      end
+    end
+
     context 'with count_spl_in_discount_total off' do
       around { |example| with_spl_config(count_spl_in_discount_total: false) { example.run } }
 

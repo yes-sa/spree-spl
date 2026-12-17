@@ -27,6 +27,16 @@ module Spl
       )
     end
 
+    # Manual rows whose `metadata['external_source_type']` is one of +sources+.
+    # @return [ActiveRecord::Relation<Spree::Discount>]
+    def with_external_sources(owner, sources)
+      table = ::Spree::Discount.arel_table
+      ::Spree::Discount.where(owner_key(owner) => owner.id, kind: KIND).where(
+        Arel::Nodes::InfixOperation.new('->>', table[:metadata], Arel::Nodes.build_quoted('external_source_type'))
+          .in(Array(sources).map(&:to_s))
+      )
+    end
+
     def spl?(discount)
       return false unless discount
 

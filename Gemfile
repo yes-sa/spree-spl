@@ -8,6 +8,7 @@ gemspec
 gem 'rake', '~> 13.0'
 
 group :development, :test do
+  gem 'brakeman', require: false
   gem 'pg'
   gem 'propshaft'
   gem 'rubocop', '~> 1.79', '>= 1.79.2', require: false
