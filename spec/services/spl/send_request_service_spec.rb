@@ -42,5 +42,29 @@ RSpec.describe Spl::SendRequestService, type: :service do
 
       described_class.new(url, body).call
     end
+
+    context 'with HTTP timeouts configured' do
+      around do |example|
+        config = Spree::Spl.config
+        previous = [config.http_open_timeout, config.http_read_timeout, config.http_write_timeout]
+        config.http_open_timeout = 3
+        config.http_read_timeout = 15
+        config.http_write_timeout = 5
+        example.run
+      ensure
+        config.http_open_timeout, config.http_read_timeout, config.http_write_timeout = previous
+      end
+
+      it 'applies them to the connection' do
+        allow(Net::HTTP).to receive(:new).and_return(http)
+        allow(http).to receive(:use_ssl=)
+        expect(http).to receive(:open_timeout=).with(3)
+        expect(http).to receive(:read_timeout=).with(15)
+        expect(http).to receive(:write_timeout=).with(5)
+        allow(http).to receive(:request).and_return(response)
+
+        described_class.new(url, body).call
+      end
+    end
   end
 end

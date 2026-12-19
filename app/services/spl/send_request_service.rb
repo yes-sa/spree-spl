@@ -17,8 +17,7 @@ module Spl
     private
 
     def send_request
-      http = Net::HTTP.new(@url.host, @url.port)
-      http.use_ssl = true
+      http = Spl::HttpConnection.build(@url)
 
       request = Net::HTTP::Post.new(@url)
       request['Content-Type'] = 'application/json'

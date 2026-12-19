@@ -19,7 +19,10 @@ module Spree
                     :suppress_promotion_scopes,
                     :order_promotions_ignore_spl,
                     :store_api_reprice,
-                    :store_api_reprice_guard
+                    :store_api_reprice_guard,
+                    :http_open_timeout,
+                    :http_read_timeout,
+                    :http_write_timeout
 
       def initialize
         @error_reporter = ->(message, extra = {}) { Rails.logger.warn("[SPL] #{message} #{extra.inspect}") }
@@ -56,6 +59,11 @@ module Spree
         # repricing, :without_customer reprices without syncing the customer's
         # card onto the cart, anything else reprices normally.
         @store_api_reprice_guard = nil
+        # Seconds for every Sparta HTTP call (Spl::HttpConnection); nil keeps
+        # Net::HTTP's 60 s defaults.
+        @http_open_timeout = nil
+        @http_read_timeout = nil
+        @http_write_timeout = nil
       end
 
       def manual_discount_codes?

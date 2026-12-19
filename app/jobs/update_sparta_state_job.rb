@@ -33,8 +33,7 @@ class UpdateSpartaStateJob < ActiveJob::Base # rubocop:disable Metrics/ClassLeng
 
   def send_request(url, body)
     uri = URI.parse(url)
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = true
+    http = Spl::HttpConnection.build(uri)
 
     request = Net::HTTP::Post.new(url)
     request['Content-Type'] = 'application/json'

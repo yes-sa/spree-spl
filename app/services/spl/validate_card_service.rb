@@ -50,8 +50,7 @@ module Spl
     # @todo: refactor this and build_post_request method usages to use Spl::SendRequestService instead
     def verify_card_request
       url = URI.parse(Spl::UrlCreatorService.new(@store.metadata['spl_url']).check_card)
-      http = Net::HTTP.new(url.host, url.port)
-      http.use_ssl = true
+      http = Spl::HttpConnection.build(url)
 
       request = build_post_request(url, body(@card_number, DateTime.current))
       http.request(request).body
