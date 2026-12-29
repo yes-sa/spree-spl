@@ -34,7 +34,6 @@ Gem::Specification.new do |spec|
   spec.add_dependency 'rails', '>= 7.0', '< 8.3'
   spec.add_dependency 'spree', spree_version
   spec.add_dependency 'spree_api', spree_version
-  spec.add_dependency 'spree_auth_devise'
   # For more information and examples about making a new gem, check out our
   # guide at: https://bundler.io/guides/creating_gem.html
   spec.metadata['rubygems_mfa_required'] = 'true'
