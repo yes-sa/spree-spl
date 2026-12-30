@@ -33,13 +33,14 @@ module Spl
     private
 
     def upgrade_session_if_needed(register_response_body, spl_card) # rubocop:disable Metrics/MethodLength
+      user_id = @user.id
       otp_token = register_response_body.dig('response', 'otpLoginToken')
       if otp_token.blank?
-        Rails.logger.warn "[SPL] No otpLoginToken in registration response for card #{spl_card}. Session upgrade skipped."
+        Rails.logger.warn "[SPL] No otpLoginToken in registration response for user #{user_id}. Session upgrade skipped."
         return false
       end
 
-      Rails.logger.info "[SPL] Attempting session upgrade with otpLoginToken for card #{spl_card}"
+      Rails.logger.info "[SPL] Attempting session upgrade with otpLoginToken for user #{user_id}"
       # Trigger an internal login to upgrade the session immediately.
       # LoginAccountService saves user-scoped tokens to private_metadata on success.
       # We pass the card_number so LoginAccountService uses it as the login identifier.
@@ -49,10 +50,10 @@ module Spl
         { 'user' => { 'spl_auth_code' => otp_token, 'card_number' => spl_card } },
         raw_otp: false
       ).call
-      Rails.logger.info "[SPL] Session upgrade succeeded for card #{spl_card}"
+      Rails.logger.info "[SPL] Session upgrade succeeded for user #{user_id}"
       true
     rescue StandardError => e
-      Rails.logger.warn "[SPL] Session upgrade failed after registration (card: #{spl_card}): #{e.class}: #{e.message}"
+      Rails.logger.warn "[SPL] Session upgrade failed after registration (user: #{user_id}): #{e.class}: #{e.message}"
       false
     end
 

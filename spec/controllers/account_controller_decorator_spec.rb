@@ -320,6 +320,35 @@ RSpec.describe Spree::Api::V2::Storefront::AccountController, type: :controller 
     end
     let(:service) { instance_double(Spl::ValidateCardService, call: true) }
 
+    context 'with verified_card_only' do
+      before do
+        allow(Spree::Spl.config).to receive(:verified_card_only).and_return(true)
+        Spl::Metafields.set_card_number(user, '1111111111111')
+      end
+
+      it 'takes the consent but no card, as the number alone proves nothing' do
+        expect(Spl::ValidateCardService).not_to receive(:new)
+
+        patch :update,
+              params: { user: { spl: { card_number: '0123456789123', accept_terms: true } } },
+              as: :json
+
+        expect(response).to have_http_status(:ok)
+        expect(Spl::Metafields.card_number(user)).to eq('1111111111111')
+        expect(Spl::Metafields.accept_terms(user)).to be(true)
+      end
+
+      it 'keeps the consent when it is not submitted' do
+        Spl::Metafields.set_accept_terms(user, true)
+
+        patch :update,
+              params: { user: { spl: { card_number: '0123456789123' } } },
+              as: :json
+
+        expect(Spl::Metafields.accept_terms(user)).to be(true)
+      end
+    end
+
     it 'does nothing when the spl params are missing' do
       expect(Spl::ValidateCardService).not_to receive(:new)
 

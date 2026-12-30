@@ -129,6 +129,8 @@ module Spl
         private
 
         def spl_card_params
+          return if ::Spree::Spl.config.verified_card_only
+
           params[:user]&.[](:spl)
         end
 

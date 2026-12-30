@@ -13,7 +13,8 @@ module Spree
                     :manual_discount_codes,
                     :shipping_product_code,
                     :shipping_basket_pos,
-                    :shipping_amount_resolver
+                    :shipping_amount_resolver,
+                    :verified_card_only
 
       def initialize
         @error_reporter = ->(message, extra = {}) { Rails.logger.warn("[SPL] #{message} #{extra.inspect}") }
@@ -29,6 +30,9 @@ module Spree
         @shipping_basket_pos = -1
         # Optional proc(order) -> Numeric|nil. Used only when shipping_product_code is set.
         @shipping_amount_resolver = nil
+        # When true, a customer cannot set the club card by sending its number with a profile update:
+        # the number comes only from SPL, after a sign-in with an SMS code.
+        @verified_card_only = false
       end
 
       def manual_discount_codes?

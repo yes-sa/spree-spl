@@ -185,7 +185,8 @@ RSpec.describe Spl::MeService, type: :service do
 
         allow(Spl::SendRequestService).to receive(:new).and_return(request_service)
         allow(request_service).to receive(:call).and_return(*responses)
-        allow(Spl::OauthTokenService).to receive(:new).with(kind_of(DateTime), store).and_return(oauth_service)
+        allow(Spl::OauthTokenService).to receive(:new)
+          .with(kind_of(DateTime), store, timeouts: Spl::Session::TIMEOUTS).and_return(oauth_service)
         allow(oauth_service).to receive(:refresh_token).with('refresh-token-123').and_return(
           'accessToken' => 'refreshed-access-token',
           'refreshToken' => 'refreshed-refresh-token'

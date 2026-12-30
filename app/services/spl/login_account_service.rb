@@ -7,7 +7,7 @@ module Spl
     class SplLoginAccountError < StandardError; end
     include SplServiceHelper
 
-    def initialize(user, store, params, raw_otp: false)
+    def initialize(user, store, params, raw_otp: false, timeouts: {})
       @login_url = URI.parse(Spl::UrlCreatorService.new(store.private_metadata['spl_url']).login)
       @user = user
       @store = store
@@ -16,17 +16,26 @@ module Spl
       @otp_code = params.dig('user', 'spl_auth_code')
       @env = Spl::StorePrivateMetadataService.all(store)
       @raw_otp = raw_otp
+      @timeouts = timeouts
     end
 
     def call
+      tokens = authenticate
+      Spl::CustomerMetadata.merge!(@user, Spl::Session.token_attributes(tokens))
+      Spl::Session.new(@user, @store).resume
+    end
+
+    # Signs in without storing anything.
+    # @return [Hash] accessToken, refreshToken and expires
+    def authenticate
       body = prepare_login_body
-      response = send_request(@login_url, body)
+      response = send_request(@login_url, body, **@timeouts)
       response_body = JSON.parse(response.body)
       Rails.logger.debug { "[SPL RESPONSE BODY] #{response_body.inspect}" }
       raise SplLoginAccountError, response_body if response_body['errorCode'] != '0'
 
-      access_token = response_body.dig('response', 'oauthCode')
-      get_access_token(access_token)
+      Spl::OauthTokenService.new(DateTime.current, @store, **oauth_options)
+                            .authorization_code_token(response_body.dig('response', 'oauthCode'))
     end
 
     private
@@ -55,17 +64,8 @@ module Spl
       @card_number.presence || @phone_number.presence
     end
 
-    def get_access_token(access_token)
-      token_body = Spl::OauthTokenService.new(DateTime.current, @store).authorization_code_token(access_token)
-      add_loyalty_tokens_to_user(token_body['accessToken'], token_body['refreshToken'])
-    end
-
-    def add_loyalty_tokens_to_user(access_token, refresh_token)
-      @user.private_metadata ||= {} if @user.private_metadata.blank?
-      @user.update!(private_metadata: @user.private_metadata.merge(
-        spl_access_token: access_token,
-        spl_refresh_token: refresh_token
-      ))
+    def oauth_options
+      @timeouts.present? ? { timeouts: @timeouts } : {}
     end
   end
 end
