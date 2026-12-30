@@ -18,23 +18,30 @@ module Spl
     end
 
     def call
-      return unless @user.present? && @user.private_metadata.present?
       return unless logged_user?(@user)
 
+      renew_session_if_expiring(@user, @store)
       response = send_request(@me_url, body)
       response_body = JSON.parse(response.body)
       Rails.logger.debug response_body
       raise SplMeError, response_body if response_body['errorCode'] != '0'
 
+      remember_card(response_body)
+
       response_body
     rescue SplMeError => e
-      raise e unless token_refresh_needed(response_body, @retry_counter, @user, @store)
+      raise session_error(e, response_body) unless token_refresh_needed(response_body, @retry_counter, @user, @store)
 
       @retry_counter += 1
       retry
     end
 
     private
+
+    # The token came from a sign-in with a code SPL sent to the customer, so this card is theirs.
+    def remember_card(response_body)
+      Spl::VerifiedCard.remember(@user, response_body.dig('response', 'mainCard', 'no'))
+    end
 
     def body
       {

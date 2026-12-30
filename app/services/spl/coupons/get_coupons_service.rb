@@ -17,6 +17,7 @@ module Spl
       def call
         return unless satisfied_preconditions?(@user&.private_metadata)
 
+        renew_session_if_expiring(@user, @store)
         response = send_request(@find_coupons_url, body)
         response_body = JSON.parse(response.body)
         Rails.logger.debug response_body
@@ -24,7 +25,7 @@ module Spl
 
         filtered_coupons(response_body)
       rescue SplGetCouponError => e
-        raise e unless token_refresh_needed(response_body, @retry_counter, @user, @store)
+        raise session_error(e, response_body) unless token_refresh_needed(response_body, @retry_counter, @user, @store)
 
         @retry_counter += 1
         retry

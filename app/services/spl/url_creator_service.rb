@@ -60,6 +60,10 @@ module Spl
       "#{oauth_base}/sendOTP"
     end
 
+    def get_otp # rubocop:disable Naming/AccessorMethodName
+      "#{oauth_base}/getOTP"
+    end
+
     def oauth_token
       "#{oauth_base}/token"
     end
