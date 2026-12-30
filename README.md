@@ -44,6 +44,39 @@ return if skip_recalculation
 ```
 _______
 
+## Club session
+
+SPL access tokens live for 24 hours. The gem exchanges the refresh token shortly before the access token expires, and
+after SPL answers `TOKEN_EXPIRED` or `NOT_AUTHORIZED`. When that fails, the service raises its usual error marked with
+`Spl::SessionExpired`, so the shop can ask the customer to connect the account again:
+
+```ruby
+Spl::Coupons::GetCouponsService.new(user, store).call
+rescue Spl::SessionExpired
+```
+
+### Signing in again without an SMS (getOTP)
+
+When the refresh token is refused as well, the gem can sign the customer in again with `getOTP`. It is off by default.
+SPL has to grant the privilege to the API user first (demo and production separately); then switch it on per store:
+
+```ruby
+store.update!(private_metadata: store.private_metadata.merge('spl_get_otp_enabled' => true))
+```
+
+`getOTP` opens a club account without the customer's part, so it runs only for a card the customer has confirmed with an
+SMS code before. The first connection always needs the SMS.
+
+### Card number
+
+Set `verified_card_only` so that a profile update cannot change the club card on the account:
+
+```ruby
+Spree::Spl.configure { |config| config.verified_card_only = true }
+```
+
+_______
+
 Additionally, Add the following lines to view spree/checkout/_line_item.html.erb
 
 ```sh

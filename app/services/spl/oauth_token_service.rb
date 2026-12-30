@@ -7,7 +7,8 @@ module Spl
     class OauthTokenError < StandardError; end
     include SplServiceHelper
 
-    def initialize(date, store)
+    def initialize(date, store, timeouts: {})
+      @timeouts = timeouts
       @date = date.to_i * 1000
       @env = Spl::StorePrivateMetadataService.all(store)
       @token_url = URI.parse(Spl::UrlCreatorService.new(store.private_metadata['spl_url']).oauth_token)
@@ -15,7 +16,7 @@ module Spl
 
     def annonymus_token
       body = prepare_oauth_token_body_with_signature
-      response = send_request(@token_url, body)
+      response = send_request(@token_url, body, **@timeouts)
       response_body = JSON.parse(response.body)
 
       raise OauthTokenError, response_body if response_body['errorCode'] != '0'
@@ -25,7 +26,7 @@ module Spl
 
     def authorization_code_token(auth_code)
       body = prepare_oauth_token_body_with_oauth_code(auth_code)
-      response = send_request(@token_url, body)
+      response = send_request(@token_url, body, **@timeouts)
       response_body = JSON.parse(response.body)
 
       raise OauthTokenError, response_body if response_body['errorCode'] != '0'
@@ -35,7 +36,7 @@ module Spl
 
     def refresh_token(token)
       body = prepare_refresh_token_body(token)
-      response = send_request(@token_url, body)
+      response = send_request(@token_url, body, **@timeouts)
       response_body = JSON.parse(response.body)
 
       raise OauthTokenError, response_body if response_body['errorCode'] != '0'

@@ -67,6 +67,7 @@ module Spl
           end
 
           def validate_spl_no_card
+            return if ::Spree::Spl.config.verified_card_only
             return if spl_card_params.blank?
             return if disactivated_card?
             return if spl_card_params[:card_number].blank?
@@ -90,9 +91,16 @@ module Spl
           def sync_spl_metafields
             metadata = spl_card_params
             return if metadata.nil?
+            return sync_accept_terms(metadata) if ::Spree::Spl.config.verified_card_only
 
             Spl::Metafields.set_card_number(current_user, metadata[:card_number])
             Spl::Metafields.set_card_active(current_user, metadata[:card_active])
+            Spl::Metafields.set_accept_terms(current_user, metadata[:accept_terms])
+          end
+
+          def sync_accept_terms(metadata)
+            return unless metadata.key?(:accept_terms)
+
             Spl::Metafields.set_accept_terms(current_user, metadata[:accept_terms])
           end
 

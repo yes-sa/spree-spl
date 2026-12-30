@@ -16,6 +16,26 @@ RSpec.describe Spree::Account::ProfileController, type: :controller do
     allow(Spl::ValidateCardService).to receive(:new).and_return(service_double)
   end
 
+  # The number alone proves nothing: anyone can send someone else's.
+  describe 'with verified_card_only' do
+    before do
+      allow(Spree::Spl.config).to receive(:verified_card_only).and_return(true)
+      Spl::Metafields.set_card_number(user, '1111111111111')
+      Spl::Metafields.set_card_active(user, true)
+      Spl::Metafields.set_accept_terms(user, true)
+    end
+
+    it 'takes no card from the submitted form, for the account or the open order' do
+      put :update, params: { user: { first_name: 'Tamara', spl: { card_number: '1234567890123', card_active: true } } }
+
+      expect(user.reload.first_name).to eq('Tamara')
+      expect(Spl::Metafields.card_number(user)).to eq('1111111111111')
+      expect(Spl::Metafields.accept_terms(user)).to be(true)
+      expect(Spl::Metafields.card_number(order)).to be_nil
+      expect(Spl::ValidateCardService).not_to have_received(:new)
+    end
+  end
+
   describe 'validate_spl_no_card' do
     context 'when spl_no_card is missing' do
       it 'does NOT call the ValidateCardService' do
